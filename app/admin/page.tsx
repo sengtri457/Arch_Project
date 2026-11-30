@@ -15,6 +15,7 @@ import { useAddYoutubeVideoMutation, useUpdateYoutubeVideoMutation, useDeleteYou
 import { YoutubeVideo } from "@/types/youtube-video"
 import { exportCourseToExcel, exportCourseToPDF } from "@/lib/export-utils"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
+import { buildInquiryMailto, buildGmailWebUrl } from "@/lib/inquiry-utils"
 
 const MySwal = Swal.mixin({
   background: '#060010',
@@ -93,7 +94,10 @@ import {
   Upload,
   Send,
   RefreshCw,
-  AlertTriangle
+  AlertTriangle,
+  Mail,
+  Copy,
+  ExternalLink
 } from "lucide-react"
 import {
   BarChart,
@@ -208,6 +212,20 @@ export default function AdminDashboard() {
     organization: "",
     text: ""
   })
+
+  // Client Inquiries state
+  const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null)
+  const handleCopyEmail = (msgId: string, email: string) => {
+    if (!email) return
+    navigator.clipboard.writeText(email).then(() => {
+      setCopiedEmailId(msgId)
+      setTimeout(() => {
+        setCopiedEmailId((prev) => (prev === msgId ? null : prev))
+      }, 2000)
+    }).catch((err) => {
+      console.error("Failed to copy email:", err)
+    })
+  }
   
   // Courses CRUD states are now handled on separate routes (/admin/courses/new and /admin/courses/[courseId]/edit)
 
@@ -3415,6 +3433,46 @@ export default function AdminDashboard() {
                             </div>
                             <div className="text-sm text-zinc-300 bg-zinc-950 p-4 rounded-lg border border-zinc-900/60 leading-relaxed whitespace-pre-line">
                               {msg.message}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-850/60">
+                              <a
+                                href={buildInquiryMailto(msg)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9ACD32] text-black font-semibold text-xs hover:bg-[#8bb82d] transition-all shadow-sm"
+                                title="Open in your default email client"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                Reply by Email
+                              </a>
+
+                              <a
+                                href={buildGmailWebUrl(msg)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 font-medium text-xs hover:bg-zinc-700 hover:text-white transition-all border border-zinc-700/60"
+                                title="Compose response directly in Gmail Web"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                Open in Gmail
+                              </a>
+
+                              <button
+                                type="button"
+                                onClick={() => handleCopyEmail(msg.id, msg.email)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800 text-zinc-300 font-medium text-xs hover:bg-zinc-800 hover:text-white transition-all"
+                                title="Copy client email address to clipboard"
+                              >
+                                {copiedEmailId === msg.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-[#9ACD32]" />
+                                    <span className="text-[#9ACD32] font-semibold">Copied!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    Copy Email
+                                  </>
+                                )}
+                              </button>
                             </div>
                           </div>
                         ))}
