@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-provider";
 import { Navigation } from "@/components/navigation";
 import { Footer } from "@/components/footer";
@@ -24,6 +25,8 @@ import {
   FileCheck,
   QrCode,
   ShieldCheck,
+  RefreshCw,
+  Clock,
 } from "lucide-react";
 import Link from "next/link";
 import { buildGumroadCheckoutUrl } from "@/lib/gumroad";
@@ -33,6 +36,7 @@ import { TELEGRAM_URL } from "@/lib/seo";
 function CheckoutContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
 
   const courseId = searchParams.get("courseId");
@@ -46,10 +50,21 @@ function CheckoutContent() {
     amount: number;
     originalAmount?: number;
     khqrPayload: string;
+    khqrMd5?: string;
+    expiresAt?: string;
+    merchantName?: string;
     courseSlug: string;
   } | null>(null);
 
   const [paymentCompleted, setPaymentCompleted] = useState(false);
+  const [khqrStatus, setKhqrStatus] = useState<
+    "awaiting_payment" | "completed" | "expired" | "failed" | "gateway_error"
+  >("awaiting_payment");
+  const [gatewayErrorMsg, setGatewayErrorMsg] = useState<string | null>(null);
+  const [manualCheckNote, setManualCheckNote] = useState<string | null>(null);
+  const [isManualChecking, setIsManualChecking] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const inFlightVerifyRef = useRef(false);
   const [courseTitle, setCourseTitle] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"khqr" | "telegram" | "international">(
     "khqr",
@@ -69,10 +84,34 @@ function CheckoutContent() {
 
   const supabase = createClient();
 
-  async function initializeCheckout(code?: string) {
+  const sessionStorageKey = user?.id
+    ? `khqr_session:${user.id}:${courseId || `plan:${planId || ""}`}`
+    : null;
+
+  const clearStoredSession = useCallback(() => {
+    if (!sessionStorageKey || typeof window === "undefined") return;
+    try {
+      window.sessionStorage.removeItem(sessionStorageKey);
+    } catch {}
+  }, [sessionStorageKey]);
+
+  const invalidateUnlockedCaches = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["access"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    queryClient.invalidateQueries({ queryKey: ["courses"] });
+  }, [queryClient]);
+
+  async function initializeCheckout(code?: string, forceNew?: boolean) {
     try {
       setLoading(true);
       setError(null);
+      setGatewayErrorMsg(null);
+      setManualCheckNote(null);
+      setKhqrStatus("awaiting_payment");
+      if (forceNew) {
+        clearStoredSession();
+      }
+
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: {
@@ -82,6 +121,7 @@ function CheckoutContent() {
           courseId,
           planId,
           promoCode: code || undefined,
+          forceNew: forceNew || undefined,
         }),
       });
 
@@ -94,7 +134,10 @@ function CheckoutContent() {
       }
 
       if (resData.completed) {
+        clearStoredSession();
+        invalidateUnlockedCaches();
         setPaymentCompleted(true);
+        setKhqrStatus("completed");
         setTimeout(() => {
           if (resData.courseSlug) {
             router.push(`/courses/${resData.courseSlug}`);
@@ -110,8 +153,24 @@ function CheckoutContent() {
         amount: resData.amount,
         originalAmount: resData.originalAmount ?? prev?.originalAmount ?? resData.amount,
         khqrPayload: resData.khqrPayload,
+        khqrMd5: resData.khqrMd5,
+        expiresAt: resData.expiresAt,
+        merchantName: resData.merchantName,
         courseSlug: resData.courseSlug,
       }));
+
+      if (sessionStorageKey && typeof window !== "undefined" && resData.billNumber) {
+        try {
+          window.sessionStorage.setItem(
+            sessionStorageKey,
+            JSON.stringify({
+              billNumber: resData.billNumber,
+              expiresAt: resData.expiresAt || null,
+              courseSlug: resData.courseSlug || "",
+            }),
+          );
+        } catch {}
+      }
     } catch (err: any) {
       console.error("Checkout loading error:", err);
       setError(err.message || "An unexpected error occurred.");
@@ -139,6 +198,8 @@ function CheckoutContent() {
         setLoading(true);
         setError(null);
 
+        let resolvedCourseSlug = "";
+
         // Fetch course name & international link
         if (courseId) {
           const matchedLocal = localCourses.find(
@@ -158,6 +219,7 @@ function CheckoutContent() {
             throw new Error("Course not found in catalog");
           }
           setCourseTitle(course.title);
+          resolvedCourseSlug = course.slug || "";
           if ((course as any).gumroad_url) {
             setCustomGumroadUrl((course as any).gumroad_url);
           }
@@ -172,6 +234,41 @@ function CheckoutContent() {
             throw new Error("Subscription plan not found");
           }
           setCourseTitle(plan.name);
+        }
+
+        // Check if an active stored KHQR bill was already paid before page reload
+        if (sessionStorageKey && typeof window !== "undefined") {
+          try {
+            const rawStored = window.sessionStorage.getItem(sessionStorageKey);
+            if (rawStored) {
+              const parsed = JSON.parse(rawStored) as {
+                billNumber?: string;
+                courseSlug?: string;
+              };
+              if (parsed?.billNumber) {
+                const statusRes = await fetch(
+                  `/api/checkout/status?billNumber=${encodeURIComponent(parsed.billNumber)}`,
+                );
+                const statusJson = await statusRes.json().catch(() => ({}));
+                if (statusRes.ok && statusJson.status === "completed") {
+                  clearStoredSession();
+                  invalidateUnlockedCaches();
+                  setPaymentCompleted(true);
+                  setKhqrStatus("completed");
+                  setLoading(false);
+                  const targetSlug = statusJson.courseSlug || parsed.courseSlug || resolvedCourseSlug;
+                  setTimeout(() => {
+                    if (targetSlug) {
+                      router.push(`/courses/${targetSlug}`);
+                    } else {
+                      router.push("/dashboard");
+                    }
+                  }, 2500);
+                  return;
+                }
+              }
+            }
+          } catch {}
         }
 
         await initializeCheckout();
@@ -293,45 +390,188 @@ function CheckoutContent() {
     }
   };
 
-  // 2. Poll transaction status in real-time (for Bakong KHQR)
-  useEffect(() => {
-    if (paymentCompleted) return;
+  const currentBillNumber = checkoutData?.billNumber;
+  const currentCourseSlug = checkoutData?.courseSlug;
 
-    // Bakong KHQR Polling
-    if (paymentMethod === "khqr" && checkoutData?.billNumber) {
-      const checkInterval = setInterval(async () => {
-        try {
-          const response = await fetch(
-            `/api/checkout/status?billNumber=${checkoutData.billNumber}`,
-          );
-          const statusData = await response.json();
+  const verifyPaymentStatus = useCallback(
+    async (isManual = false): Promise<{ stop: boolean; nextDelayMs: number }> => {
+      if (!currentBillNumber || paymentCompleted) {
+        return { stop: true, nextDelayMs: 3500 };
+      }
+      if (inFlightVerifyRef.current) {
+        return { stop: false, nextDelayMs: 3500 };
+      }
 
-          if (response.ok && statusData.status === "completed") {
-            clearInterval(checkInterval);
-            setPaymentCompleted(true);
+      inFlightVerifyRef.current = true;
+      if (isManual) {
+        setIsManualChecking(true);
+        setManualCheckNote(null);
+      }
 
-            // Auto-redirect to classroom or dashboard
-            setTimeout(() => {
-              if (checkoutData.courseSlug) {
-                router.push(`/courses/${checkoutData.courseSlug}`);
-              } else {
-                router.push("/dashboard");
-              }
-            }, 3500);
+      try {
+        const response = await fetch(
+          `/api/checkout/status?billNumber=${encodeURIComponent(currentBillNumber)}`,
+        );
+
+        if (response.status === 429) {
+          const retryHeader = Number(response.headers.get("Retry-After") || "10");
+          const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 10;
+          if (isManual) {
+            setManualCheckNote(`Too many checks. Please wait ${waitSec}s and try again.`);
           }
-        } catch (err) {
-          console.warn("Error checking Bakong payment status polling:", err);
+          return { stop: false, nextDelayMs: waitSec * 1000 };
         }
-      }, 3000);
 
-      return () => clearInterval(checkInterval);
+        const statusData = await response.json().catch(() => ({}));
+
+        if (response.ok && statusData.status === "completed") {
+          clearStoredSession();
+          invalidateUnlockedCaches();
+          setKhqrStatus("completed");
+          setPaymentCompleted(true);
+          setGatewayErrorMsg(null);
+          setManualCheckNote(null);
+
+          const targetSlug = statusData.courseSlug || currentCourseSlug;
+          setTimeout(() => {
+            if (targetSlug) {
+              router.push(`/courses/${targetSlug}`);
+            } else {
+              router.push("/dashboard");
+            }
+          }, 3000);
+          return { stop: true, nextDelayMs: 3500 };
+        }
+
+        if (response.ok && statusData.status === "expired") {
+          clearStoredSession();
+          setKhqrStatus("expired");
+          setManualCheckNote(null);
+          return { stop: true, nextDelayMs: 3500 };
+        }
+
+        if (response.ok && statusData.status === "failed") {
+          clearStoredSession();
+          setKhqrStatus("failed");
+          setGatewayErrorMsg(statusData.message || "Payment was declined or failed.");
+          return { stop: true, nextDelayMs: 3500 };
+        }
+
+        if (response.status === 409 || statusData.status === "mismatch") {
+          clearStoredSession();
+          setKhqrStatus("failed");
+          setGatewayErrorMsg(
+            statusData.message || "Payment amount or currency mismatch detected.",
+          );
+          return { stop: true, nextDelayMs: 3500 };
+        }
+
+        if (response.status === 503 || statusData.status === "gateway_error") {
+          const retryable = Boolean(statusData.retryable);
+          setKhqrStatus("gateway_error");
+          setGatewayErrorMsg(
+            statusData.gatewayError === "token_expired" ||
+              statusData.gatewayError === "unauthorized"
+              ? "Bakong verification gateway requires token renewal. If you already paid, please save your order reference and message us on Telegram or retry shortly."
+              : statusData.message ||
+                  "Unable to reach Bakong verification gateway right now.",
+          );
+          return { stop: !retryable, nextDelayMs: 10000 };
+        }
+
+        // Still waiting for customer payment
+        setKhqrStatus("awaiting_payment");
+        setGatewayErrorMsg(null);
+        if (isManual) {
+          setManualCheckNote(
+            "Payment not confirmed yet. If you just completed the transfer, wait a few seconds and click Verify Now again.",
+          );
+        }
+        return { stop: false, nextDelayMs: 3500 };
+      } catch (err) {
+        console.warn("Error checking Bakong payment status polling:", err);
+        if (isManual) {
+          setManualCheckNote("Network error while checking status. Please try again.");
+        }
+        return { stop: false, nextDelayMs: 8000 };
+      } finally {
+        inFlightVerifyRef.current = false;
+        if (isManual) {
+          setIsManualChecking(false);
+        }
+      }
+    },
+    [
+      currentBillNumber,
+      currentCourseSlug,
+      clearStoredSession,
+      invalidateUnlockedCaches,
+      paymentCompleted,
+      router,
+    ],
+  );
+
+  // 2. Poll transaction status in real-time (for Bakong KHQR) with in-flight guard & backoff
+  useEffect(() => {
+    if (
+      paymentCompleted ||
+      paymentMethod !== "khqr" ||
+      !checkoutData?.billNumber ||
+      (khqrStatus !== "awaiting_payment" && khqrStatus !== "gateway_error")
+    ) {
+      return;
     }
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleNext = async (delayMs: number) => {
+      if (cancelled) return;
+      timerId = setTimeout(async () => {
+        if (cancelled) return;
+        const result = await verifyPaymentStatus(false);
+        if (!cancelled && !result.stop) {
+          scheduleNext(result.nextDelayMs);
+        }
+      }, delayMs);
+    };
+
+    scheduleNext(3500);
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
   }, [
-    checkoutData,
-    paymentMethod,
+    checkoutData?.billNumber,
+    khqrStatus,
     paymentCompleted,
-    router,
+    paymentMethod,
+    verifyPaymentStatus,
   ]);
+
+  // 3. Countdown timer for QR expiration
+  useEffect(() => {
+    if (!checkoutData?.expiresAt || paymentCompleted) return;
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [checkoutData?.expiresAt, paymentCompleted]);
+
+  const timeRemainingText = (() => {
+    if (!checkoutData?.expiresAt) return null;
+    const diffMs = new Date(checkoutData.expiresAt).getTime() - nowMs;
+    if (!Number.isFinite(diffMs) || diffMs <= 0) return "Expired";
+    const totalSecs = Math.floor(diffMs / 1000);
+    const hrs = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    if (hrs > 0) {
+      return `${hrs}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+    }
+    return `${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  })();
 
   if (authLoading || loading) {
     return (
@@ -654,8 +894,8 @@ function CheckoutContent() {
                   <p className="text-[10px] text-zinc-400 font-bold tracking-wider uppercase">
                     Merchant Name
                   </p>
-                  <p className="text-sm font-black text-zinc-800 tracking-wide mt-0.5">
-                    SAMBATH BUN
+                  <p className="text-sm font-black text-zinc-800 tracking-wide mt-0.5 uppercase">
+                    {checkoutData?.merchantName || "ARCHTIPSBOX"}
                   </p>
                 </div>
 
@@ -678,18 +918,114 @@ function CheckoutContent() {
                 </div>
               </div>
 
-              <div className="text-center space-y-2 max-w-[300px]">
-                <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-zinc-300 px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800">
-                  <Loader2
-                    className="w-3.5 h-3.5 animate-spin text-primary"
-                    style={{ color: "#9ACD32" }}
-                  />
-                  <span>Waiting for scan confirmation...</span>
+              {khqrStatus === "expired" || khqrStatus === "failed" ? (
+                <div className="w-full max-w-[340px] bg-red-950/20 border border-red-900/40 rounded-2xl p-4 text-center space-y-3">
+                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-red-400">
+                    <AlertCircle className="w-4 h-4" />
+                    <span>
+                      {khqrStatus === "expired"
+                        ? "KHQR Code Expired"
+                        : "Payment Verification Failed"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    {gatewayErrorMsg ||
+                      "This QR code is no longer active. Generate a fresh KHQR code to complete your enrollment."}
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={() => initializeCheckout(appliedPromo?.code, true)}
+                    className="w-full font-bold text-xs rounded-xl py-2.5"
+                    style={{ backgroundColor: "#9ACD32", color: "#000" }}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                    Generate New KHQR
+                  </Button>
                 </div>
-                <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Open your <strong>Bakong Wallet</strong> or any Cambodian banking app (ABA, Acleda, Canadia), scan this KHQR code, and authorize payment to unlock instantly.
-                </p>
-              </div>
+              ) : khqrStatus === "gateway_error" ? (
+                <div className="w-full max-w-[340px] bg-amber-950/25 border border-amber-800/40 rounded-2xl p-4 text-center space-y-3">
+                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-amber-300">
+                    <AlertCircle className="w-4 h-4" />
+                    <span>Verification Temporarily Unavailable</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-300 leading-relaxed">
+                    {gatewayErrorMsg}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => verifyPaymentStatus(true)}
+                      disabled={isManualChecking}
+                      variant="outline"
+                      className="flex-1 border-amber-700/50 text-amber-200 hover:bg-amber-950/40 text-xs"
+                    >
+                      {isManualChecking ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      Retry Verify
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => setPaymentMethod("telegram")}
+                      className="flex-1 text-xs font-bold"
+                      style={{ backgroundColor: "#9ACD32", color: "#000" }}
+                    >
+                      Telegram Support
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center space-y-2.5 max-w-[320px]">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-zinc-300 px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800">
+                      <Loader2
+                        className="w-3.5 h-3.5 animate-spin text-primary"
+                        style={{ color: "#9ACD32" }}
+                      />
+                      <span>Waiting for scan confirmation...</span>
+                    </div>
+                    {timeRemainingText && (
+                      <div className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-400 px-2.5 py-1 rounded-full bg-zinc-900/70 border border-zinc-800">
+                        <Clock className="w-3 h-3 text-[#9ACD32]" />
+                        <span>{timeRemainingText}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => verifyPaymentStatus(true)}
+                    disabled={isManualChecking}
+                    className="border-zinc-700 bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold rounded-xl px-4"
+                  >
+                    {isManualChecking ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                        Checking Bakong...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="w-3.5 h-3.5 mr-1.5 text-[#9ACD32]" />
+                        I&apos;ve Paid — Verify Now
+                      </>
+                    )}
+                  </Button>
+
+                  {manualCheckNote && (
+                    <p className="text-[11px] text-amber-300 leading-relaxed">
+                      {manualCheckNote}
+                    </p>
+                  )}
+
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    Open your <strong>Bakong Wallet</strong> or any Cambodian banking app (ABA, Acleda, Canadia), scan this KHQR code, and authorize payment to unlock instantly.
+                  </p>
+                </div>
+              )}
             </div>
           ) : paymentMethod === "international" ? (
             <div className="w-full space-y-4">
