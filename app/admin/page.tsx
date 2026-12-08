@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/components/auth-provider"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
@@ -551,6 +551,14 @@ export default function AdminDashboard() {
   const [paymentPage, setPaymentPage] = useState(1)
   const paymentsPerPage = 10
   const [isApprovingTx, setIsApprovingTx] = useState<string | null>(null)
+  const [bakongTokenHealth, setBakongTokenHealth] = useState<{
+    status: string
+    expiresAt: string | null
+    daysRemaining: number | null
+  } | null>(null)
+  const [awaitingKhqrSessions, setAwaitingKhqrSessions] = useState<any[]>([])
+  const [isReconcilingKhqr, setIsReconcilingKhqr] = useState(false)
+  const [verifyingBillNumber, setVerifyingBillNumber] = useState<string | null>(null)
   const [paymentSubTab, setPaymentSubTab] = useState<"ledger" | "analytics">("ledger")
   const [selectedCoursePaymentsId, setSelectedCoursePaymentsId] = useState<string | null>(null)
   const [paymentAnalyticsSort, setPaymentAnalyticsSort] = useState<"students" | "revenue">("students")
@@ -699,6 +707,89 @@ export default function AdminDashboard() {
       MySwal.fire({ icon: 'error', title: 'Error', text: `Failed to grant course access: ${err.message}` })
     } finally {
       setIsSavingManualAccess(false)
+    }
+  }
+
+  const loadBakongAdminStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/payments')
+      if (!res.ok) return
+      const data = await res.json()
+      if (data.tokenHealth) {
+        setBakongTokenHealth(data.tokenHealth)
+      }
+      if (Array.isArray(data.awaitingSessions)) {
+        setAwaitingKhqrSessions(data.awaitingSessions)
+      }
+    } catch (err) {
+      console.warn('Failed to load Bakong admin status:', err)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'payments') {
+      loadBakongAdminStatus()
+    }
+  }, [activeTab, loadBakongAdminStatus])
+
+  const handleVerifyBakongBill = async (billNumber: string) => {
+    try {
+      setVerifyingBillNumber(billNumber)
+      const res = await fetch('/api/admin/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_bakong', billNumber })
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(json.message || json.error || 'Verification failed')
+      }
+      invalidateAll()
+      await loadBakongAdminStatus()
+      MySwal.fire({
+        icon: json.outcome === 'completed' ? 'success' : 'info',
+        title: json.outcome === 'completed' ? 'Payment Verified & Completed' : 'Bakong Check Result',
+        text: json.message || `Status: ${json.status}`
+      })
+    } catch (err: any) {
+      MySwal.fire({
+        icon: 'error',
+        title: 'Bakong Verification Error',
+        text: err.message || 'Could not verify with Bakong OpenAPI'
+      })
+    } finally {
+      setVerifyingBillNumber(null)
+    }
+  }
+
+  const handleReconcileKhqr = async () => {
+    try {
+      setIsReconcilingKhqr(true)
+      const res = await fetch('/api/admin/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reconcile_pending' })
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(json.message || json.error || 'Reconciliation failed')
+      }
+      invalidateAll()
+      await loadBakongAdminStatus()
+      const s = json.summary || {}
+      MySwal.fire({
+        icon: s.completed > 0 ? 'success' : 'info',
+        title: 'KHQR Reconciliation Complete',
+        text: `Checked ${s.checked ?? 0}: ${s.completed ?? 0} completed, ${s.stillWaiting ?? 0} awaiting payment, ${s.expired ?? 0} expired, ${s.failed ?? 0} failed.`
+      })
+    } catch (err: any) {
+      MySwal.fire({
+        icon: 'error',
+        title: 'Reconciliation Failed',
+        text: err.message || 'Could not reconcile KHQR sessions'
+      })
+    } finally {
+      setIsReconcilingKhqr(false)
     }
   }
 
@@ -4401,32 +4492,84 @@ export default function AdminDashboard() {
                           </p>
                         </div>
                         
-                        {/* Subtab Switches */}
-                        <div className="flex bg-zinc-900/60 p-1 border border-zinc-800 rounded-xl self-start sm:self-center">
-                          <button
+                        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+                          <Button
                             type="button"
-                            onClick={() => setPaymentSubTab("ledger")}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                              paymentSubTab === "ledger"
-                                ? "bg-[#9ACD32] text-black shadow"
-                                : "text-zinc-400 hover:text-white"
-                            }`}
+                            onClick={handleReconcileKhqr}
+                            disabled={isReconcilingKhqr}
+                            size="sm"
+                            variant="outline"
+                            className="border-zinc-700 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold rounded-xl"
                           >
-                            Ledger Logs
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPaymentSubTab("analytics")}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                              paymentSubTab === "analytics"
-                                ? "bg-[#9ACD32] text-black shadow"
-                                : "text-zinc-400 hover:text-white"
-                            }`}
-                          >
-                            Course Analytics
-                          </button>
+                            {isReconcilingKhqr ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                                Checking Bakong...
+                              </>
+                            ) : (
+                              <>
+                                <RefreshCw className="w-3.5 h-3.5 mr-1.5 text-[#9ACD32]" />
+                                Reconcile KHQR
+                              </>
+                            )}
+                          </Button>
+
+                          {/* Subtab Switches */}
+                          <div className="flex bg-zinc-900/60 p-1 border border-zinc-800 rounded-xl">
+                            <button
+                              type="button"
+                              onClick={() => setPaymentSubTab("ledger")}
+                              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                paymentSubTab === "ledger"
+                                  ? "bg-[#9ACD32] text-black shadow"
+                                  : "text-zinc-400 hover:text-white"
+                              }`}
+                            >
+                              Ledger Logs
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPaymentSubTab("analytics")}
+                              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                paymentSubTab === "analytics"
+                                  ? "bg-[#9ACD32] text-black shadow"
+                                  : "text-zinc-400 hover:text-white"
+                              }`}
+                            >
+                              Course Analytics
+                            </button>
+                          </div>
                         </div>
                       </div>
+
+                      {bakongTokenHealth &&
+                        (bakongTokenHealth.status === 'expired' ||
+                          bakongTokenHealth.status === 'expiring_soon' ||
+                          bakongTokenHealth.status === 'missing') && (
+                          <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            bakongTokenHealth.status === 'expired' || bakongTokenHealth.status === 'missing'
+                              ? 'bg-red-950/25 border-red-900/50 text-red-300'
+                              : 'bg-amber-950/25 border-amber-900/50 text-amber-300'
+                          }`}>
+                            <div className="flex items-start gap-2.5 text-xs leading-relaxed">
+                              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-bold">
+                                  {bakongTokenHealth.status === 'missing'
+                                    ? 'Bakong OpenAPI Access Token Missing'
+                                    : bakongTokenHealth.status === 'expired'
+                                      ? 'Bakong OpenAPI Access Token Expired'
+                                      : `Bakong OpenAPI Access Token Expiring Soon (${bakongTokenHealth.daysRemaining}d left)`}
+                                </p>
+                                <p className="text-zinc-300 mt-0.5">
+                                  {bakongTokenHealth.expiresAt
+                                    ? `Token expiry: ${new Date(bakongTokenHealth.expiresAt).toLocaleString()}. Renew BAKONG_ACCESS_TOKEN on the Bakong Developer Portal and update your environment variables so KHQR payments verify automatically.`
+                                    : 'Configure BAKONG_ACCESS_TOKEN in your environment variables so KHQR payments verify automatically.'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
 
                       {/* Stat Cards */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -4451,6 +4594,67 @@ export default function AdminDashboard() {
                       {/* Render subtab: LEDGER LOGS */}
                       {paymentSubTab === "ledger" && (
                         <div className="space-y-6">
+                          {awaitingKhqrSessions.length > 0 && (
+                            <div className="bg-zinc-900/25 border border-zinc-850 p-5 rounded-2xl space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <h3 className="text-sm font-bold text-white">
+                                    Awaiting KHQR Checkout Sessions ({awaitingKhqrSessions.length})
+                                  </h3>
+                                  <p className="text-xs text-zinc-400 mt-0.5">
+                                    Active or closed-tab QR intents not yet written to the completed ledger. Click Verify Bakong to check if the student completed payment.
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="overflow-x-auto border border-zinc-850 rounded-xl">
+                                <table className="w-full text-left border-collapse text-xs">
+                                  <thead>
+                                    <tr className="bg-zinc-900/60 border-b border-zinc-850 text-zinc-400 font-semibold uppercase">
+                                      <th className="p-3">Student</th>
+                                      <th className="p-3">Item</th>
+                                      <th className="p-3">Bill #</th>
+                                      <th className="p-3">Amount</th>
+                                      <th className="p-3">Expires</th>
+                                      <th className="p-3 text-right">Action</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-zinc-900">
+                                    {awaitingKhqrSessions.map((s: any) => (
+                                      <tr key={s.session_id} className="text-zinc-300">
+                                        <td className="p-3">
+                                          <p className="font-semibold text-white">{s.profiles?.full_name || 'Student'}</p>
+                                          <p className="text-[10px] text-zinc-500">{s.profiles?.email || ''}</p>
+                                        </td>
+                                        <td className="p-3">{s.courses?.title || s.subscription_plans?.name || 'Course / Plan'}</td>
+                                        <td className="p-3 font-mono text-[11px] text-zinc-400">{s.bill_number}</td>
+                                        <td className="p-3 font-semibold text-white">${Number(s.amount).toFixed(2)}</td>
+                                        <td className="p-3 text-zinc-400">
+                                          {s.expires_at ? new Date(s.expires_at).toLocaleString() : 'N/A'}
+                                        </td>
+                                        <td className="p-3 text-right">
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={verifyingBillNumber === s.bill_number}
+                                            onClick={() => handleVerifyBakongBill(s.bill_number)}
+                                            className="border-zinc-700 text-xs hover:bg-zinc-800 text-zinc-200"
+                                          >
+                                            {verifyingBillNumber === s.bill_number ? (
+                                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            ) : (
+                                              'Verify Bakong'
+                                            )}
+                                          </Button>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Revenue Chart Section */}
                           {revenueChartData.length > 0 && (
                             <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
@@ -4640,19 +4844,37 @@ export default function AdminDashboard() {
                                         </td>
                                         <td className="p-4 text-right">
                                           {p.payment_status === 'pending' ? (
-                                            <Button
-                                              onClick={() => handleManualCompletePayment(p.transaction_id, studentName, p.amount)}
-                                              disabled={isApprovingTx === p.transaction_id}
-                                              size="sm"
-                                              className="bg-primary hover:bg-primary/90 text-black text-[11px] font-bold py-1 px-2.5 rounded-lg transition-all"
-                                              style={{ backgroundColor: '#9ACD32', color: '#000' }}
-                                            >
-                                              {isApprovingTx === p.transaction_id ? (
-                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                              ) : (
-                                                'Approve'
+                                            <div className="inline-flex items-center gap-2 justify-end">
+                                              {p.payment_method === 'bakong_khqr' && (
+                                                <Button
+                                                  type="button"
+                                                  onClick={() => handleVerifyBakongBill(p.bill_number)}
+                                                  disabled={verifyingBillNumber === p.bill_number}
+                                                  size="sm"
+                                                  variant="outline"
+                                                  className="border-zinc-700 text-zinc-200 hover:bg-zinc-800 text-[11px] font-semibold py-1 px-2.5 rounded-lg"
+                                                >
+                                                  {verifyingBillNumber === p.bill_number ? (
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                  ) : (
+                                                    'Verify Bakong'
+                                                  )}
+                                                </Button>
                                               )}
-                                            </Button>
+                                              <Button
+                                                onClick={() => handleManualCompletePayment(p.transaction_id, studentName, p.amount)}
+                                                disabled={isApprovingTx === p.transaction_id}
+                                                size="sm"
+                                                className="bg-primary hover:bg-primary/90 text-black text-[11px] font-bold py-1 px-2.5 rounded-lg transition-all"
+                                                style={{ backgroundColor: '#9ACD32', color: '#000' }}
+                                              >
+                                                {isApprovingTx === p.transaction_id ? (
+                                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                ) : (
+                                                  'Approve'
+                                                )}
+                                              </Button>
+                                            </div>
                                           ) : (
                                             <span className="text-[11px] text-zinc-500 font-medium italic">Settled</span>
                                           )}
