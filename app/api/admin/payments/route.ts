@@ -2,8 +2,15 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
-import { sendEmail, paymentReceiptEmail } from '@/lib/email'
-import { sendTelegramInvoiceNotification } from '@/lib/telegram'
+import {
+  computeKhqrMd5,
+  inspectBakongToken,
+  verifyBakongTransactionByMd5,
+} from '@/lib/payments/bakong'
+import {
+  fulfillPaymentTransaction,
+  promoteKhqrSessionToCompletedTransaction,
+} from '@/lib/payments/fulfillment'
 
 async function requireAdmin() {
   const cookieStore = await cookies()
@@ -15,7 +22,7 @@ async function requireAdmin() {
         getAll() {
           return cookieStore.getAll()
         },
-        setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+        setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options)
@@ -26,7 +33,10 @@ async function requireAdmin() {
     }
   )
 
-  const { data: { user }, error: authErr } = await supabase.auth.getUser()
+  const {
+    data: { user },
+    error: authErr,
+  } = await supabase.auth.getUser()
   if (authErr || !user) return null
 
   const { data: profile } = await supabase
@@ -47,6 +57,56 @@ function serviceClient() {
   )
 }
 
+export async function GET() {
+  try {
+    const admin = await requireAdmin()
+    if (!admin) {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
+    }
+
+    const tokenHealth = inspectBakongToken(process.env.BAKONG_ACCESS_TOKEN)
+    const supabaseAdmin = serviceClient()
+
+    const { data: awaitingSessions, error: sessErr } = await supabaseAdmin
+      .from('khqr_checkout_sessions')
+      .select(
+        `
+        *,
+        profiles:user_id(full_name, email, avatar_url),
+        courses:course_id(title),
+        subscription_plans:plan_id(name)
+      `
+      )
+      .eq('status', 'awaiting_payment')
+      .order('created_at', { ascending: false })
+      .limit(50)
+
+    if (sessErr && (sessErr.code === '42P01' || sessErr.code === 'PGRST205')) {
+      return NextResponse.json({
+        success: true,
+        tokenHealth,
+        awaitingSessions: [],
+        sessionsTableReady: false,
+      })
+    }
+
+    if (sessErr) {
+      throw sessErr
+    }
+
+    return NextResponse.json({
+      success: true,
+      tokenHealth,
+      awaitingSessions: awaitingSessions || [],
+      sessionsTableReady: true,
+    })
+  } catch (err: unknown) {
+    console.error('Admin payments GET error:', err)
+    const message = err instanceof Error ? err.message : 'Internal Server Error'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const admin = await requireAdmin()
@@ -61,177 +121,416 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 })
     }
 
-    const transactionId = String(body.transactionId ?? '').trim()
-    if (!transactionId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transactionId)) {
-      return NextResponse.json({ error: 'Invalid or missing transactionId parameter' }, { status: 400 })
-    }
-
+    const action = String(body.action || 'manual_approve').trim()
     const supabaseAdmin = serviceClient()
+    const canonicalOrigin =
+      process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || new URL(request.url).origin
 
-    // 1. Fetch transaction
-    const { data: transaction, error: fetchErr } = await supabaseAdmin
-      .from('payment_transactions')
-      .select('*')
-      .eq('transaction_id', transactionId)
-      .single()
+    // Action 1: Manual Admin Approval on a legacy pending payment_transactions row
+    if (action === 'manual_approve') {
+      const transactionId = String(body.transactionId ?? '').trim()
+      if (
+        !transactionId ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transactionId)
+      ) {
+        return NextResponse.json(
+          { error: 'Invalid or missing transactionId parameter' },
+          { status: 400 }
+        )
+      }
 
-    if (fetchErr || !transaction) {
-      return NextResponse.json({ error: 'Transaction record not found' }, { status: 404 })
-    }
-
-    if (transaction.payment_status === 'completed') {
-      return NextResponse.json({ error: 'Transaction is already completed' }, { status: 400 })
-    }
-
-    // 2. Update transaction status
-    const { error: updateError } = await supabaseAdmin
-      .from('payment_transactions')
-      .update({
-        payment_status: 'completed',
-        external_tx_hash: 'MANUAL-ADMIN-' + admin.id.substring(0, 8),
-        completed_at: new Date().toISOString()
-      })
-      .eq('transaction_id', transactionId)
-
-    if (updateError) throw updateError
-
-    // 3. Activate Course Enrollment
-    if (transaction.course_id) {
-      const { error: enrollError } = await supabaseAdmin
-        .from('course_enrollments')
-        .upsert({
-          student_id: transaction.user_id,
-          course_id: transaction.course_id,
-          status: 'active',
-          enrolled_at: new Date().toISOString()
-        }, { onConflict: 'student_id,course_id' })
-
-      if (enrollError) throw enrollError
-    }
-
-    // 4. Activate Plan Subscription
-    if (transaction.plan_id) {
-      const startDate = new Date()
-      const endDate = new Date()
-      endDate.setMonth(startDate.getMonth() + 1)
-
-      const { error: subError } = await supabaseAdmin
-        .from('user_subscriptions')
-        .upsert({
-          user_id: transaction.user_id,
-          plan_id: transaction.plan_id,
-          status: 'active',
-          current_period_start: startDate.toISOString(),
-          current_period_end: endDate.toISOString(),
-          last_transaction_id: transaction.transaction_id
-        }, { onConflict: 'user_id' })
-
-      if (subError) throw subError
-    }
-
-    // 5. Upgrade profile role to student (preserve admin and instructor roles)
-    const { data: currentProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('role')
-      .eq('id', transaction.user_id)
-      .maybeSingle()
-
-    if (currentProfile && currentProfile.role !== 'admin' && currentProfile.role !== 'instructor') {
-      await supabaseAdmin
-        .from('profiles')
-        .update({ role: 'student' })
-        .eq('id', transaction.user_id)
-    }
-
-    // 6. Increment promo code count
-    if (transaction.promo_code) {
-      const { data: promoData } = await supabaseAdmin
-        .from('promo_codes')
-        .select('redemptions_count')
-        .eq('code', transaction.promo_code)
+      const { data: transaction, error: fetchErr } = await supabaseAdmin
+        .from('payment_transactions')
+        .select('*')
+        .eq('transaction_id', transactionId)
         .single()
 
-      if (promoData) {
-        await supabaseAdmin
-          .from('promo_codes')
-          .update({ redemptions_count: (promoData.redemptions_count || 0) + 1 })
-          .eq('code', transaction.promo_code)
+      if (fetchErr || !transaction) {
+        return NextResponse.json({ error: 'Transaction record not found' }, { status: 404 })
       }
+
+      if (transaction.payment_status === 'completed') {
+        return NextResponse.json({ error: 'Transaction is already completed' }, { status: 400 })
+      }
+
+      const result = await fulfillPaymentTransaction(supabaseAdmin, {
+        transaction,
+        billNumber: transaction.bill_number,
+        externalTxHash: 'MANUAL-ADMIN-' + admin.id.substring(0, 8),
+        origin: canonicalOrigin,
+        paymentMethodLabel:
+          (transaction.payment_method || 'bakong_khqr') + ' (Manual Admin Approval)',
+      })
+
+      if (result.alreadyCompleted) {
+        return NextResponse.json({ error: 'Transaction is already completed' }, { status: 400 })
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: 'Transaction manually completed and enrollment activated',
+      })
     }
 
-    // 7. Send receipt + access email
-    try {
-      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(transaction.user_id)
-      const userEmail = userData?.user?.email ?? null
+    // Action 2: Verify a specific KHQR session or legacy transaction against Bakong OpenAPI
+    if (action === 'verify_bakong') {
+      const billNumber = String(body.billNumber ?? '').trim()
+      const sessionId = String(body.sessionId ?? '').trim()
+      const transactionId = String(body.transactionId ?? '').trim()
 
-      const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'http://localhost:3000'
-      let itemName = 'Your purchase'
-      let ctaUrl = `${origin}/dashboard`
-      let ctaLabel = 'Go to my dashboard'
-
-      if (transaction.course_id) {
-        const { data: course } = await supabaseAdmin
-          .from('courses')
-          .select('title, slug')
-          .eq('course_id', transaction.course_id)
-          .single()
-        itemName = course?.title || 'Course enrollment'
-        ctaUrl = course?.slug ? `${origin}/courses/${course.slug}` : ctaUrl
-        ctaLabel = 'Start learning now'
-      } else if (transaction.plan_id) {
-        const { data: plan } = await supabaseAdmin
-          .from('subscription_plans')
-          .select('name')
-          .eq('plan_id', transaction.plan_id)
-          .single()
-        itemName = `${plan?.name || 'Subscription'} plan`
+      if (!billNumber && !sessionId && !transactionId) {
+        return NextResponse.json(
+          { error: 'Provide billNumber, sessionId, or transactionId' },
+          { status: 400 }
+        )
       }
 
-      if (userEmail) {
-        await sendEmail({
-          to: userEmail,
-          subject: `Payment confirmed - ${itemName}`,
-          html: paymentReceiptEmail({
-            itemName,
-            amount: Number(transaction.amount),
-            billNumber: transaction.bill_number,
-            ctaUrl,
-            ctaLabel
+      // Check khqr_checkout_sessions first
+      if (billNumber || sessionId) {
+        let sessionQuery = supabaseAdmin.from('khqr_checkout_sessions').select('*')
+        sessionQuery = sessionId
+          ? sessionQuery.eq('session_id', sessionId)
+          : sessionQuery.eq('bill_number', billNumber)
+
+        const { data: session, error: sessErr } = await sessionQuery.maybeSingle()
+        if (sessErr && sessErr.code !== '42P01' && sessErr.code !== 'PGRST205') {
+          throw sessErr
+        }
+
+        if (session) {
+          if (session.status === 'completed') {
+            return NextResponse.json({
+              success: true,
+              outcome: 'completed',
+              status: 'completed',
+              message: 'Session is already completed.',
+            })
+          }
+
+          const verifyResult = await verifyBakongTransactionByMd5({
+            md5: session.khqr_md5,
+            expectedAmount: Number(session.amount),
+            expectedCurrency: session.currency || 'USD',
+            expectedAccountId: process.env.BAKONG_ACCOUNT_ID?.trim(),
           })
+
+          if (verifyResult.outcome === 'completed') {
+            await promoteKhqrSessionToCompletedTransaction(supabaseAdmin, {
+              session,
+              externalTxHash: verifyResult.externalTxHash,
+              origin: canonicalOrigin,
+            })
+            return NextResponse.json({
+              success: true,
+              outcome: 'completed',
+              status: 'completed',
+              message: 'Verified with Bakong and promoted to completed transaction.',
+            })
+          }
+
+          if (verifyResult.outcome === 'failed') {
+            await supabaseAdmin
+              .from('khqr_checkout_sessions')
+              .update({ status: 'failed' })
+              .eq('bill_number', session.bill_number)
+              .eq('status', 'awaiting_payment')
+
+            return NextResponse.json({
+              success: true,
+              outcome: 'failed',
+              status: 'failed',
+              message: verifyResult.message || 'Transaction failed on Bakong.',
+            })
+          }
+
+          if (verifyResult.outcome === 'mismatch') {
+            return NextResponse.json(
+              {
+                success: false,
+                outcome: 'mismatch',
+                status: session.status,
+                message: verifyResult.reason,
+              },
+              { status: 409 }
+            )
+          }
+
+          if (verifyResult.outcome === 'gateway_error') {
+            return NextResponse.json(
+              {
+                success: false,
+                outcome: 'gateway_error',
+                gatewayError: verifyResult.code,
+                message: verifyResult.message,
+              },
+              { status: 503 }
+            )
+          }
+
+          // unpaid
+          if (Date.now() > new Date(session.expires_at).getTime()) {
+            await supabaseAdmin
+              .from('khqr_checkout_sessions')
+              .update({ status: 'expired' })
+              .eq('bill_number', session.bill_number)
+              .eq('status', 'awaiting_payment')
+
+            return NextResponse.json({
+              success: true,
+              outcome: 'unpaid',
+              status: 'expired',
+              message: 'QR session expired without payment.',
+            })
+          }
+
+          return NextResponse.json({
+            success: true,
+            outcome: 'unpaid',
+            status: 'awaiting_payment',
+            message: 'Not paid yet according to Bakong OpenAPI.',
+          })
+        }
+      }
+
+      // Fallback: check legacy payment_transactions row
+      let txQuery = supabaseAdmin.from('payment_transactions').select('*')
+      txQuery = transactionId
+        ? txQuery.eq('transaction_id', transactionId)
+        : txQuery.eq('bill_number', billNumber)
+
+      const { data: tx } = await txQuery.maybeSingle()
+      if (!tx) {
+        return NextResponse.json({ error: 'Checkout session or transaction not found' }, { status: 404 })
+      }
+
+      if (tx.payment_status === 'completed') {
+        return NextResponse.json({
+          success: true,
+          outcome: 'completed',
+          status: 'completed',
+          message: 'Transaction is already completed.',
         })
       }
 
-      // Fetch full_name from profiles
-      const { data: profile } = await supabaseAdmin
-        .from('profiles')
-        .select('full_name')
-        .eq('id', transaction.user_id)
-        .single()
-      const customerName = profile?.full_name || 'Student'
+      if (!tx.khqr_payload) {
+        return NextResponse.json(
+          { error: 'Transaction has no KHQR payload to verify with Bakong.' },
+          { status: 400 }
+        )
+      }
 
-      // Send Telegram invoice alert
-      await sendTelegramInvoiceNotification({
-        itemName,
-        amount: Number(transaction.amount),
-        billNumber: transaction.bill_number,
-        paymentMethod: (transaction.payment_method || 'bakong_khqr') + ' (Manual Admin Approval)',
-        completedAt: new Date().toISOString(),
-        userEmail: userEmail || '',
-        userId: transaction.user_id,
-        transactionId: transaction.transaction_id,
-        promoCode: transaction.promo_code,
-        customerName
-      }).catch(tgErr => {
-        console.error('Telegram notification failed:', tgErr)
+      const verifyResult = await verifyBakongTransactionByMd5({
+        md5: computeKhqrMd5(tx.khqr_payload),
+        expectedAmount: Number(tx.amount),
+        expectedCurrency: tx.currency || 'USD',
+        expectedAccountId: process.env.BAKONG_ACCOUNT_ID?.trim(),
       })
-    } catch (emailErr) {
-      console.error('Fulfillment notifications failed:', emailErr)
+
+      if (verifyResult.outcome === 'completed') {
+        await fulfillPaymentTransaction(supabaseAdmin, {
+          transaction: tx,
+          billNumber: tx.bill_number,
+          externalTxHash: verifyResult.externalTxHash,
+          origin: canonicalOrigin,
+        })
+        return NextResponse.json({
+          success: true,
+          outcome: 'completed',
+          status: 'completed',
+          message: 'Verified with Bakong and marked completed.',
+        })
+      }
+
+      if (verifyResult.outcome === 'failed') {
+        await supabaseAdmin
+          .from('payment_transactions')
+          .update({ payment_status: 'failed' })
+          .eq('bill_number', tx.bill_number)
+          .eq('payment_status', 'pending')
+
+        return NextResponse.json({
+          success: true,
+          outcome: 'failed',
+          status: 'failed',
+          message: verifyResult.message || 'Transaction failed on Bakong.',
+        })
+      }
+
+      if (verifyResult.outcome === 'mismatch') {
+        return NextResponse.json(
+          {
+            success: false,
+            outcome: 'mismatch',
+            status: tx.payment_status,
+            message: verifyResult.reason,
+          },
+          { status: 409 }
+        )
+      }
+
+      if (verifyResult.outcome === 'gateway_error') {
+        return NextResponse.json(
+          {
+            success: false,
+            outcome: 'gateway_error',
+            gatewayError: verifyResult.code,
+            message: verifyResult.message,
+          },
+          { status: 503 }
+        )
+      }
+
+      return NextResponse.json({
+        success: true,
+        outcome: 'unpaid',
+        status: tx.payment_status,
+        message: 'Not paid yet according to Bakong OpenAPI.',
+      })
     }
 
-    return NextResponse.json({ success: true, message: 'Transaction manually completed and enrollment activated' })
+    // Action 3: Batch reconcile awaiting KHQR sessions and legacy pending KHQR rows
+    if (action === 'reconcile_pending') {
+      const summary = {
+        checked: 0,
+        completed: 0,
+        expired: 0,
+        stillWaiting: 0,
+        failed: 0,
+        gatewayError: null as string | null,
+      }
 
-  } catch (err: any) {
-    console.error("Manual payment activation endpoint error:", err)
-    return NextResponse.json({ error: err.message || 'Internal Server Error' }, { status: 500 })
+      const { data: awaitingSessions, error: sessErr } = await supabaseAdmin
+        .from('khqr_checkout_sessions')
+        .select('*')
+        .eq('status', 'awaiting_payment')
+        .order('created_at', { ascending: false })
+        .limit(20)
+
+      if (sessErr && sessErr.code !== '42P01' && sessErr.code !== 'PGRST205') {
+        throw sessErr
+      }
+
+      for (const session of awaitingSessions || []) {
+        summary.checked += 1
+        const verifyResult = await verifyBakongTransactionByMd5({
+          md5: session.khqr_md5,
+          expectedAmount: Number(session.amount),
+          expectedCurrency: session.currency || 'USD',
+          expectedAccountId: process.env.BAKONG_ACCOUNT_ID?.trim(),
+        })
+
+        if (verifyResult.outcome === 'gateway_error' && !verifyResult.retryable) {
+          summary.gatewayError = verifyResult.message
+          return NextResponse.json(
+            {
+              success: false,
+              gatewayError: verifyResult.code,
+              message: verifyResult.message,
+              summary,
+            },
+            { status: 503 }
+          )
+        }
+
+        if (verifyResult.outcome === 'completed') {
+          await promoteKhqrSessionToCompletedTransaction(supabaseAdmin, {
+            session,
+            externalTxHash: verifyResult.externalTxHash,
+            origin: canonicalOrigin,
+          })
+          summary.completed += 1
+        } else if (verifyResult.outcome === 'failed') {
+          await supabaseAdmin
+            .from('khqr_checkout_sessions')
+            .update({ status: 'failed' })
+            .eq('bill_number', session.bill_number)
+            .eq('status', 'awaiting_payment')
+          summary.failed += 1
+        } else if (verifyResult.outcome === 'unpaid') {
+          if (Date.now() > new Date(session.expires_at).getTime()) {
+            await supabaseAdmin
+              .from('khqr_checkout_sessions')
+              .update({ status: 'expired' })
+              .eq('bill_number', session.bill_number)
+              .eq('status', 'awaiting_payment')
+            summary.expired += 1
+          } else {
+            summary.stillWaiting += 1
+          }
+        }
+      }
+
+      const { data: legacyPending } = await supabaseAdmin
+        .from('payment_transactions')
+        .select('*')
+        .eq('payment_status', 'pending')
+        .eq('payment_method', 'bakong_khqr')
+        .order('created_at', { ascending: false })
+        .limit(20)
+
+      for (const tx of legacyPending || []) {
+        if (!tx.khqr_payload) continue
+        summary.checked += 1
+        const verifyResult = await verifyBakongTransactionByMd5({
+          md5: computeKhqrMd5(tx.khqr_payload),
+          expectedAmount: Number(tx.amount),
+          expectedCurrency: tx.currency || 'USD',
+          expectedAccountId: process.env.BAKONG_ACCOUNT_ID?.trim(),
+        })
+
+        if (verifyResult.outcome === 'gateway_error' && !verifyResult.retryable) {
+          summary.gatewayError = verifyResult.message
+          return NextResponse.json(
+            {
+              success: false,
+              gatewayError: verifyResult.code,
+              message: verifyResult.message,
+              summary,
+            },
+            { status: 503 }
+          )
+        }
+
+        if (verifyResult.outcome === 'completed') {
+          await fulfillPaymentTransaction(supabaseAdmin, {
+            transaction: tx,
+            billNumber: tx.bill_number,
+            externalTxHash: verifyResult.externalTxHash,
+            origin: canonicalOrigin,
+          })
+          summary.completed += 1
+        } else if (verifyResult.outcome === 'failed') {
+          await supabaseAdmin
+            .from('payment_transactions')
+            .update({ payment_status: 'failed' })
+            .eq('bill_number', tx.bill_number)
+            .eq('payment_status', 'pending')
+          summary.failed += 1
+        } else if (verifyResult.outcome === 'unpaid') {
+          const ageMs = tx.created_at ? Date.now() - new Date(tx.created_at).getTime() : 0
+          if (ageMs > 2 * 60 * 60 * 1000) {
+            await supabaseAdmin
+              .from('payment_transactions')
+              .update({ payment_status: 'expired' })
+              .eq('bill_number', tx.bill_number)
+              .eq('payment_status', 'pending')
+            summary.expired += 1
+          } else {
+            summary.stillWaiting += 1
+          }
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        summary,
+      })
+    }
+
+    return NextResponse.json({ error: `Unsupported action: ${action}` }, { status: 400 })
+  } catch (err: unknown) {
+    console.error('Admin payments POST error:', err)
+    const message = err instanceof Error ? err.message : 'Internal Server Error'
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }
