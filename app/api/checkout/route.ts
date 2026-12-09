@@ -6,6 +6,8 @@ import { BakongKHQR, IndividualInfo, khqrData } from 'bakong-khqr'
 import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { computeKhqrMd5 } from '@/lib/payments/bakong'
 
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: Request) {
   try {
     const limiter = rateLimit(`checkout:${getClientIp(request)}`, 10, 60_000)

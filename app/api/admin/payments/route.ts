@@ -4,6 +4,7 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import {
   computeKhqrMd5,
+  getBakongEndpointHost,
   inspectBakongToken,
   verifyBakongTransactionByMd5,
 } from '@/lib/payments/bakong'
@@ -11,6 +12,8 @@ import {
   fulfillPaymentTransaction,
   promoteKhqrSessionToCompletedTransaction,
 } from '@/lib/payments/fulfillment'
+
+export const dynamic = 'force-dynamic'
 
 async function requireAdmin() {
   const cookieStore = await cookies()
@@ -65,6 +68,7 @@ export async function GET() {
     }
 
     const tokenHealth = inspectBakongToken(process.env.BAKONG_ACCESS_TOKEN)
+    const endpointHost = getBakongEndpointHost()
     const supabaseAdmin = serviceClient()
 
     const { data: awaitingSessions, error: sessErr } = await supabaseAdmin
@@ -85,6 +89,7 @@ export async function GET() {
       return NextResponse.json({
         success: true,
         tokenHealth,
+        endpointHost,
         awaitingSessions: [],
         sessionsTableReady: false,
       })
@@ -97,6 +102,7 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       tokenHealth,
+      endpointHost,
       awaitingSessions: awaitingSessions || [],
       sessionsTableReady: true,
     })
@@ -177,6 +183,7 @@ export async function POST(request: Request) {
       const billNumber = String(body.billNumber ?? '').trim()
       const sessionId = String(body.sessionId ?? '').trim()
       const transactionId = String(body.transactionId ?? '').trim()
+      const endpointHost = getBakongEndpointHost()
 
       if (!billNumber && !sessionId && !transactionId) {
         return NextResponse.json(
@@ -239,6 +246,9 @@ export async function POST(request: Request) {
               success: true,
               outcome: 'failed',
               status: 'failed',
+              bakongErrorCode: verifyResult.errorCode ?? null,
+              bakongMessage: verifyResult.message ?? null,
+              endpointHost,
               message: verifyResult.message || 'Transaction failed on Bakong.',
             })
           }
@@ -249,6 +259,7 @@ export async function POST(request: Request) {
                 success: false,
                 outcome: 'mismatch',
                 status: session.status,
+                endpointHost,
                 message: verifyResult.reason,
               },
               { status: 409 }
@@ -261,6 +272,8 @@ export async function POST(request: Request) {
                 success: false,
                 outcome: 'gateway_error',
                 gatewayError: verifyResult.code,
+                bakongMessage: verifyResult.message,
+                endpointHost,
                 message: verifyResult.message,
               },
               { status: 503 }
@@ -279,6 +292,9 @@ export async function POST(request: Request) {
               success: true,
               outcome: 'unpaid',
               status: 'expired',
+              bakongErrorCode: verifyResult.errorCode ?? null,
+              bakongMessage: verifyResult.message ?? null,
+              endpointHost,
               message: 'QR session expired without payment.',
             })
           }
@@ -287,7 +303,10 @@ export async function POST(request: Request) {
             success: true,
             outcome: 'unpaid',
             status: 'awaiting_payment',
-            message: 'Not paid yet according to Bakong OpenAPI.',
+            bakongErrorCode: verifyResult.errorCode ?? null,
+            bakongMessage: verifyResult.message ?? null,
+            endpointHost,
+            message: verifyResult.message || 'Not paid yet according to Bakong OpenAPI.',
           })
         }
       }
@@ -352,6 +371,9 @@ export async function POST(request: Request) {
           success: true,
           outcome: 'failed',
           status: 'failed',
+          bakongErrorCode: verifyResult.errorCode ?? null,
+          bakongMessage: verifyResult.message ?? null,
+          endpointHost,
           message: verifyResult.message || 'Transaction failed on Bakong.',
         })
       }
@@ -362,6 +384,7 @@ export async function POST(request: Request) {
             success: false,
             outcome: 'mismatch',
             status: tx.payment_status,
+            endpointHost,
             message: verifyResult.reason,
           },
           { status: 409 }
@@ -374,6 +397,8 @@ export async function POST(request: Request) {
             success: false,
             outcome: 'gateway_error',
             gatewayError: verifyResult.code,
+            bakongMessage: verifyResult.message,
+            endpointHost,
             message: verifyResult.message,
           },
           { status: 503 }
@@ -384,7 +409,10 @@ export async function POST(request: Request) {
         success: true,
         outcome: 'unpaid',
         status: tx.payment_status,
-        message: 'Not paid yet according to Bakong OpenAPI.',
+        bakongErrorCode: verifyResult.errorCode ?? null,
+        bakongMessage: verifyResult.message ?? null,
+        endpointHost,
+        message: verifyResult.message || 'Not paid yet according to Bakong OpenAPI.',
       })
     }
 

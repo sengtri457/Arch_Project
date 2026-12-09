@@ -168,26 +168,55 @@ export function inspectBakongToken(
 
 /**
  * Resolves the Bakong check_transaction_by_md5 endpoint URL, preferring BAKONG_PROXY_URL if configured.
+ * Handles base URLs that already end with `/v1` or `/check_transaction_by_md5`.
  */
 export function resolveBakongCheckEndpoint(opts: {
   apiUrl?: string | null
   proxyUrl?: string | null
 }): string | null {
-  const proxy = opts.proxyUrl?.trim().replace(/\/+$/, '') || ''
-  if (proxy) {
-    return proxy.endsWith('/check_transaction_by_md5')
-      ? proxy
-      : `${proxy}/v1/check_transaction_by_md5`
-  }
-
-  const api = opts.apiUrl?.trim().replace(/\/+$/, '') || ''
-  if (!api) {
+  const raw =
+    opts.proxyUrl?.trim().replace(/\/+$/, '') ||
+    opts.apiUrl?.trim().replace(/\/+$/, '') ||
+    ''
+  if (!raw) {
     return null
   }
 
-  return api.endsWith('/check_transaction_by_md5')
-    ? api
-    : `${api}/v1/check_transaction_by_md5`
+  if (raw.endsWith('/check_transaction_by_md5')) {
+    return raw
+  }
+  if (raw.endsWith('/v1')) {
+    return `${raw}/check_transaction_by_md5`
+  }
+  return `${raw}/v1/check_transaction_by_md5`
+}
+
+/**
+ * Returns the non-secret host (e.g. `api-bakong.nbc.gov.kh`) of the resolved Bakong endpoint.
+ */
+export function getBakongEndpointHost(opts?: {
+  apiUrl?: string | null
+  proxyUrl?: string | null
+}): string | null {
+  const endpoint = resolveBakongCheckEndpoint({
+    apiUrl: opts?.apiUrl ?? process.env.BAKONG_API_URL,
+    proxyUrl: opts?.proxyUrl ?? process.env.BAKONG_PROXY_URL,
+  })
+  if (!endpoint) return null
+  try {
+    return new URL(endpoint).host
+  } catch {
+    return null
+  }
+}
+
+function parseOptionalInt(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value.trim())
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return null
 }
 
 /**
@@ -239,6 +268,7 @@ export async function verifyBakongTransactionByMd5(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ md5: params.md5 }),
@@ -303,16 +333,18 @@ export async function verifyBakongTransactionByMd5(
     }
   }
 
-  const responseCode = typeof result.responseCode === 'number' ? result.responseCode : null
-  const errorCode = typeof result.errorCode === 'number' ? result.errorCode : null
+  const responseCode = parseOptionalInt(result.responseCode)
+  const errorCode = parseOptionalInt(result.errorCode)
   const responseMessage =
     typeof result.responseMessage === 'string' ? result.responseMessage : undefined
 
-  if (errorCode === 6) {
+  if (errorCode === 6 || errorCode === 10) {
     return {
       outcome: 'gateway_error',
       code: 'unauthorized',
-      message: responseMessage || 'Bakong OpenAPI unauthorized (errorCode 6).',
+      message:
+        responseMessage ||
+        `Bakong OpenAPI unauthorized or account not registered (errorCode ${errorCode}).`,
       retryable: false,
     }
   }
@@ -375,10 +407,40 @@ export async function verifyBakongTransactionByMd5(
   }
 
   if (responseCode === 1) {
+    if (errorCode === 1 || errorCode === null) {
+      return {
+        outcome: 'unpaid',
+        errorCode,
+        message: responseMessage || 'Transaction not found or unpaid yet.',
+      }
+    }
+    if (errorCode === 9 || errorCode === 13 || errorCode === 15) {
+      return {
+        outcome: 'gateway_error',
+        code: 'upstream_error',
+        message:
+          responseMessage ||
+          `Bakong OpenAPI server temporarily unavailable (errorCode ${errorCode}).`,
+        retryable: true,
+      }
+    }
+    if (errorCode === 2 || errorCode === 5 || errorCode === 11 || errorCode === 12) {
+      return {
+        outcome: 'gateway_error',
+        code: 'upstream_error',
+        message:
+          responseMessage ||
+          `Bakong OpenAPI rejected check request (errorCode ${errorCode}).`,
+        retryable: false,
+      }
+    }
     return {
-      outcome: 'unpaid',
-      errorCode,
-      message: responseMessage || 'Transaction not found or unpaid yet.',
+      outcome: 'gateway_error',
+      code: 'upstream_error',
+      message:
+        responseMessage ||
+        `Unexpected Bakong OpenAPI error (errorCode ${errorCode}).`,
+      retryable: true,
     }
   }
 
