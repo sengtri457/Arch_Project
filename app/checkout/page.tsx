@@ -61,8 +61,7 @@ function CheckoutContent() {
     "awaiting_payment" | "completed" | "expired" | "failed" | "gateway_error"
   >("awaiting_payment");
   const [gatewayErrorMsg, setGatewayErrorMsg] = useState<string | null>(null);
-  const [manualCheckNote, setManualCheckNote] = useState<string | null>(null);
-  const [isManualChecking, setIsManualChecking] = useState(false);
+  const [isRetryingGateway, setIsRetryingGateway] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlightVerifyRef = useRef(false);
   const [courseTitle, setCourseTitle] = useState("");
@@ -106,7 +105,6 @@ function CheckoutContent() {
       setLoading(true);
       setError(null);
       setGatewayErrorMsg(null);
-      setManualCheckNote(null);
       setKhqrStatus("awaiting_payment");
       if (forceNew) {
         clearStoredSession();
@@ -394,7 +392,7 @@ function CheckoutContent() {
   const currentCourseSlug = checkoutData?.courseSlug;
 
   const verifyPaymentStatus = useCallback(
-    async (isManual = false): Promise<{ stop: boolean; nextDelayMs: number }> => {
+    async (isGatewayRetry = false): Promise<{ stop: boolean; nextDelayMs: number }> => {
       if (!currentBillNumber || paymentCompleted) {
         return { stop: true, nextDelayMs: 3500 };
       }
@@ -403,9 +401,8 @@ function CheckoutContent() {
       }
 
       inFlightVerifyRef.current = true;
-      if (isManual) {
-        setIsManualChecking(true);
-        setManualCheckNote(null);
+      if (isGatewayRetry) {
+        setIsRetryingGateway(true);
       }
 
       try {
@@ -416,9 +413,6 @@ function CheckoutContent() {
         if (response.status === 429) {
           const retryHeader = Number(response.headers.get("Retry-After") || "10");
           const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 10;
-          if (isManual) {
-            setManualCheckNote(`Too many checks. Please wait ${waitSec}s and try again.`);
-          }
           return { stop: false, nextDelayMs: waitSec * 1000 };
         }
 
@@ -430,7 +424,6 @@ function CheckoutContent() {
           setKhqrStatus("completed");
           setPaymentCompleted(true);
           setGatewayErrorMsg(null);
-          setManualCheckNote(null);
 
           const targetSlug = statusData.courseSlug || currentCourseSlug;
           setTimeout(() => {
@@ -446,7 +439,6 @@ function CheckoutContent() {
         if (response.ok && statusData.status === "expired") {
           clearStoredSession();
           setKhqrStatus("expired");
-          setManualCheckNote(null);
           return { stop: true, nextDelayMs: 3500 };
         }
 
@@ -482,22 +474,14 @@ function CheckoutContent() {
         // Still waiting for customer payment
         setKhqrStatus("awaiting_payment");
         setGatewayErrorMsg(null);
-        if (isManual) {
-          setManualCheckNote(
-            "Payment not confirmed yet. If you just completed the transfer, wait a few seconds and click Verify Now again.",
-          );
-        }
         return { stop: false, nextDelayMs: 3500 };
       } catch (err) {
         console.warn("Error checking Bakong payment status polling:", err);
-        if (isManual) {
-          setManualCheckNote("Network error while checking status. Please try again.");
-        }
         return { stop: false, nextDelayMs: 8000 };
       } finally {
         inFlightVerifyRef.current = false;
-        if (isManual) {
-          setIsManualChecking(false);
+        if (isGatewayRetry) {
+          setIsRetryingGateway(false);
         }
       }
     },
@@ -955,11 +939,11 @@ function CheckoutContent() {
                     <Button
                       type="button"
                       onClick={() => verifyPaymentStatus(true)}
-                      disabled={isManualChecking}
+                      disabled={isRetryingGateway}
                       variant="outline"
                       className="flex-1 border-amber-700/50 text-amber-200 hover:bg-amber-950/40 text-xs"
                     >
-                      {isManualChecking ? (
+                      {isRetryingGateway ? (
                         <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
                       ) : (
                         <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
@@ -993,33 +977,6 @@ function CheckoutContent() {
                       </div>
                     )}
                   </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => verifyPaymentStatus(true)}
-                    disabled={isManualChecking}
-                    className="border-zinc-700 bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold rounded-xl px-4"
-                  >
-                    {isManualChecking ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                        Checking Bakong...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle className="w-3.5 h-3.5 mr-1.5 text-[#9ACD32]" />
-                        I&apos;ve Paid — Verify Now
-                      </>
-                    )}
-                  </Button>
-
-                  {manualCheckNote && (
-                    <p className="text-[11px] text-amber-300 leading-relaxed">
-                      {manualCheckNote}
-                    </p>
-                  )}
 
                   <p className="text-[11px] text-zinc-400 leading-relaxed">
                     Open your <strong>Bakong Wallet</strong> or any Cambodian banking app (ABA, Acleda, Canadia), scan this KHQR code, and authorize payment to unlock instantly.
