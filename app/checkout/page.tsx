@@ -61,6 +61,7 @@ function CheckoutContent() {
     "awaiting_payment" | "completed" | "expired" | "failed" | "gateway_error"
   >("awaiting_payment");
   const [gatewayErrorMsg, setGatewayErrorMsg] = useState<string | null>(null);
+  const [gatewayRetryable, setGatewayRetryable] = useState(false);
   const [isRetryingGateway, setIsRetryingGateway] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlightVerifyRef = useRef(false);
@@ -105,6 +106,7 @@ function CheckoutContent() {
       setLoading(true);
       setError(null);
       setGatewayErrorMsg(null);
+      setGatewayRetryable(false);
       setKhqrStatus("awaiting_payment");
       if (forceNew) {
         clearStoredSession();
@@ -246,6 +248,7 @@ function CheckoutContent() {
               if (parsed?.billNumber) {
                 const statusRes = await fetch(
                   `/api/checkout/status?billNumber=${encodeURIComponent(parsed.billNumber)}`,
+                  { cache: "no-store" },
                 );
                 const statusJson = await statusRes.json().catch(() => ({}));
                 if (statusRes.ok && statusJson.status === "completed") {
@@ -408,6 +411,7 @@ function CheckoutContent() {
       try {
         const response = await fetch(
           `/api/checkout/status?billNumber=${encodeURIComponent(currentBillNumber)}`,
+          { cache: "no-store" },
         );
 
         if (response.status === 429) {
@@ -421,6 +425,7 @@ function CheckoutContent() {
         if (response.ok && statusData.status === "completed") {
           clearStoredSession();
           invalidateUnlockedCaches();
+          setGatewayRetryable(false);
           setKhqrStatus("completed");
           setPaymentCompleted(true);
           setGatewayErrorMsg(null);
@@ -438,12 +443,14 @@ function CheckoutContent() {
 
         if (response.ok && statusData.status === "expired") {
           clearStoredSession();
+          setGatewayRetryable(false);
           setKhqrStatus("expired");
           return { stop: true, nextDelayMs: 3500 };
         }
 
         if (response.ok && statusData.status === "failed") {
           clearStoredSession();
+          setGatewayRetryable(false);
           setKhqrStatus("failed");
           setGatewayErrorMsg(statusData.message || "Payment was declined or failed.");
           return { stop: true, nextDelayMs: 3500 };
@@ -451,6 +458,7 @@ function CheckoutContent() {
 
         if (response.status === 409 || statusData.status === "mismatch") {
           clearStoredSession();
+          setGatewayRetryable(false);
           setKhqrStatus("failed");
           setGatewayErrorMsg(
             statusData.message || "Payment amount or currency mismatch detected.",
@@ -460,6 +468,7 @@ function CheckoutContent() {
 
         if (response.status === 503 || statusData.status === "gateway_error") {
           const retryable = Boolean(statusData.retryable);
+          setGatewayRetryable(retryable);
           setKhqrStatus("gateway_error");
           setGatewayErrorMsg(
             statusData.gatewayError === "token_expired" ||
@@ -471,7 +480,27 @@ function CheckoutContent() {
           return { stop: !retryable, nextDelayMs: 10000 };
         }
 
+        if (response.status === 401) {
+          setGatewayRetryable(false);
+          setKhqrStatus("gateway_error");
+          setGatewayErrorMsg("Your session expired. Please refresh and sign in again.");
+          return { stop: true, nextDelayMs: 3500 };
+        }
+
+        if (!response.ok) {
+          const retryable = response.status >= 500;
+          setGatewayRetryable(retryable);
+          setKhqrStatus("gateway_error");
+          setGatewayErrorMsg(
+            statusData.error ||
+              statusData.message ||
+              "Unable to verify payment status right now.",
+          );
+          return { stop: !retryable, nextDelayMs: 8000 };
+        }
+
         // Still waiting for customer payment
+        setGatewayRetryable(false);
         setKhqrStatus("awaiting_payment");
         setGatewayErrorMsg(null);
         return { stop: false, nextDelayMs: 3500 };
@@ -495,13 +524,17 @@ function CheckoutContent() {
     ],
   );
 
-  // 2. Poll transaction status in real-time (for Bakong KHQR) with in-flight guard & backoff
+  // 2. Poll transaction status in real-time (for Bakong KHQR) with in-flight guard, backoff & tab-focus resume
   useEffect(() => {
+    const canPoll =
+      khqrStatus === "awaiting_payment" ||
+      (khqrStatus === "gateway_error" && gatewayRetryable);
+
     if (
       paymentCompleted ||
       paymentMethod !== "khqr" ||
       !checkoutData?.billNumber ||
-      (khqrStatus !== "awaiting_payment" && khqrStatus !== "gateway_error")
+      !canPoll
     ) {
       return;
     }
@@ -520,14 +553,31 @@ function CheckoutContent() {
       }, delayMs);
     };
 
-    scheduleNext(3500);
+    const handleResumeCheck = () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      void verifyPaymentStatus(false);
+    };
+
+    scheduleNext(khqrStatus === "gateway_error" ? 10000 : 3500);
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", handleResumeCheck);
+      document.addEventListener("visibilitychange", handleResumeCheck);
+    }
 
     return () => {
       cancelled = true;
       if (timerId) clearTimeout(timerId);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleResumeCheck);
+        document.removeEventListener("visibilitychange", handleResumeCheck);
+      }
     };
   }, [
     checkoutData?.billNumber,
+    gatewayRetryable,
     khqrStatus,
     paymentCompleted,
     paymentMethod,
