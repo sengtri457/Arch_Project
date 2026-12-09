@@ -15,6 +15,7 @@ vi.mock('@/lib/telegram', () => ({
 
 import {
   computeKhqrMd5,
+  getBakongEndpointHost,
   inspectBakongToken,
   resolveBakongCheckEndpoint,
   verifyBakongTransactionByMd5,
@@ -266,6 +267,18 @@ describe('Bakong KHQR Verification & Option A Fulfillment', () => {
           proxyUrl: 'https://proxy.example.com/v1/check_transaction_by_md5',
         })
       ).toBe('https://proxy.example.com/v1/check_transaction_by_md5')
+
+      expect(
+        resolveBakongCheckEndpoint({
+          apiUrl: 'https://api-bakong.nbc.gov.kh/v1/',
+        })
+      ).toBe('https://api-bakong.nbc.gov.kh/v1/check_transaction_by_md5')
+
+      expect(
+        getBakongEndpointHost({
+          apiUrl: 'https://sit-api-bakong.nbc.gov.kh/v1',
+        })
+      ).toBe('sit-api-bakong.nbc.gov.kh')
     })
   })
 
@@ -474,6 +487,58 @@ describe('Bakong KHQR Verification & Option A Fulfillment', () => {
         fetchImpl: vi.fn().mockRejectedValue(new Error('ETIMEDOUT')) as unknown as typeof fetch,
       })
       expect(netErr).toMatchObject({ outcome: 'gateway_error', code: 'network_error', retryable: true })
+    })
+
+    it('handles numeric string responseCode and classifies non-1 errorCodes as gateway_error instead of unpaid', async () => {
+      const stringPaid = await verifyBakongTransactionByMd5({
+        md5: 'm-str-0',
+        expectedAmount: 0.01,
+        apiUrl: 'https://api-bakong.nbc.gov.kh',
+        accessToken: validToken,
+        nowMs: now,
+        fetchImpl: vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              responseCode: '0',
+              errorCode: null,
+              data: { hash: 'h-str', currency: 'USD', amount: '0.01' },
+            }),
+            { status: 200 }
+          )
+        ) as unknown as typeof fetch,
+      })
+      expect(stringPaid.outcome).toBe('completed')
+
+      for (const [code, expectedRetryable] of [
+        [2, false],
+        [5, false],
+        [9, true],
+        [10, false],
+        [15, true],
+      ] as const) {
+        const res = await verifyBakongTransactionByMd5({
+          md5: `m-err-${code}`,
+          expectedAmount: 0.01,
+          apiUrl: 'https://api-bakong.nbc.gov.kh',
+          accessToken: validToken,
+          nowMs: now,
+          fetchImpl: vi.fn().mockResolvedValue(
+            new Response(
+              JSON.stringify({
+                responseCode: '1',
+                errorCode: String(code),
+                responseMessage: `Error ${code}`,
+                data: null,
+              }),
+              { status: 200 }
+            )
+          ) as unknown as typeof fetch,
+        })
+        expect(res).toMatchObject({
+          outcome: 'gateway_error',
+          retryable: expectedRetryable,
+        })
+      }
     })
   })
 

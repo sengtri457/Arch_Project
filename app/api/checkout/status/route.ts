@@ -3,13 +3,25 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { rateLimit } from '@/lib/rate-limit'
-import { computeKhqrMd5, verifyBakongTransactionByMd5 } from '@/lib/payments/bakong'
+import {
+  computeKhqrMd5,
+  getBakongEndpointHost,
+  verifyBakongTransactionByMd5,
+} from '@/lib/payments/bakong'
 import {
   fulfillPaymentTransaction,
   promoteKhqrSessionToCompletedTransaction,
 } from '@/lib/payments/fulfillment'
 
+export const dynamic = 'force-dynamic'
 export const preferredRegion = ['sin1']
+
+function noStoreJson(body: unknown, init?: ResponseInit) {
+  const headers = new Headers(init?.headers)
+  headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  headers.set('Pragma', 'no-cache')
+  return NextResponse.json(body, { ...init, headers })
+}
 
 export async function GET(request: Request) {
   try {
@@ -39,12 +51,12 @@ export async function GET(request: Request) {
     } = await supabase.auth.getUser()
 
     if (authErr || !user) {
-      return NextResponse.json({ error: 'Unauthorized user session' }, { status: 401 })
+      return noStoreJson({ error: 'Unauthorized user session' }, { status: 401 })
     }
 
     const limiter = rateLimit(`checkout-status:${user.id}`, 60, 60_000)
     if (!limiter.ok) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: 'Too many status checks. Please wait a moment.' },
         { status: 429, headers: { 'Retry-After': String(limiter.retryAfter) } }
       )
@@ -54,7 +66,7 @@ export async function GET(request: Request) {
     const billNumber = searchParams.get('billNumber')?.trim()
 
     if (!billNumber) {
-      return NextResponse.json({ error: 'Missing billNumber parameter' }, { status: 400 })
+      return noStoreJson({ error: 'Missing billNumber parameter' }, { status: 400 })
     }
 
     const supabaseAdmin = createClient(
@@ -77,6 +89,7 @@ export async function GET(request: Request) {
     const isAdmin = callerProfile?.role === 'admin'
     const canonicalOrigin =
       process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || new URL(request.url).origin
+    const endpointHost = getBakongEndpointHost()
 
     // 1. Fast path: check payment_transactions first
     const { data: transaction } = await supabaseAdmin
@@ -87,7 +100,7 @@ export async function GET(request: Request) {
 
     if (transaction) {
       if (transaction.user_id !== user.id && !isAdmin) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+        return noStoreJson({ error: 'Forbidden' }, { status: 403 })
       }
 
       if (transaction.payment_status === 'completed') {
@@ -101,7 +114,7 @@ export async function GET(request: Request) {
           courseSlug = course?.slug || ''
         }
 
-        return NextResponse.json({
+        return noStoreJson({
           success: true,
           status: 'completed',
           billNumber,
@@ -120,20 +133,36 @@ export async function GET(request: Request) {
 
     if (sessionErr && sessionErr.code !== '42P01' && sessionErr.code !== 'PGRST205') {
       console.error('Error querying khqr_checkout_sessions:', sessionErr)
-      return NextResponse.json({ error: 'Failed to inspect checkout session' }, { status: 500 })
+      return noStoreJson({ error: 'Failed to inspect checkout session' }, { status: 500 })
     }
 
     if (session) {
       if (session.user_id !== user.id && !isAdmin) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+        return noStoreJson({ error: 'Forbidden' }, { status: 403 })
       }
 
       if (session.status === 'completed') {
-        return NextResponse.json({ success: true, status: 'completed', billNumber })
+        let courseSlug = ''
+        if (session.course_id) {
+          const { data: course } = await supabaseAdmin
+            .from('courses')
+            .select('slug')
+            .eq('course_id', session.course_id)
+            .maybeSingle()
+          courseSlug = course?.slug || ''
+        }
+
+        return noStoreJson({
+          success: true,
+          status: 'completed',
+          billNumber,
+          courseSlug,
+          redirectUrl: courseSlug ? `${canonicalOrigin}/courses/${courseSlug}` : `${canonicalOrigin}/dashboard`,
+        })
       }
 
       if (session.status === 'failed') {
-        return NextResponse.json({ success: true, status: 'failed', billNumber })
+        return noStoreJson({ success: true, status: 'failed', billNumber })
       }
 
       const verifyResult = await verifyBakongTransactionByMd5({
@@ -143,6 +172,26 @@ export async function GET(request: Request) {
         expectedAccountId: process.env.BAKONG_ACCOUNT_ID?.trim(),
       })
 
+      console.info('[checkout/status]', {
+        billNumber,
+        outcome: verifyResult.outcome,
+        errorCode:
+          verifyResult.outcome === 'unpaid' || verifyResult.outcome === 'failed'
+            ? verifyResult.errorCode ?? null
+            : verifyResult.outcome === 'gateway_error'
+              ? verifyResult.code
+              : null,
+        message:
+          verifyResult.outcome === 'unpaid' ||
+          verifyResult.outcome === 'failed' ||
+          verifyResult.outcome === 'gateway_error'
+            ? verifyResult.message ?? null
+            : verifyResult.outcome === 'mismatch'
+              ? verifyResult.reason
+              : null,
+        endpointHost,
+      })
+
       if (verifyResult.outcome === 'completed') {
         const fulfilled = await promoteKhqrSessionToCompletedTransaction(supabaseAdmin, {
           session,
@@ -150,7 +199,7 @@ export async function GET(request: Request) {
           origin: canonicalOrigin,
         })
 
-        return NextResponse.json({
+        return noStoreJson({
           success: true,
           status: 'completed',
           billNumber,
@@ -166,7 +215,7 @@ export async function GET(request: Request) {
           .eq('bill_number', billNumber)
           .eq('status', 'awaiting_payment')
 
-        return NextResponse.json({
+        return noStoreJson({
           success: true,
           status: 'failed',
           billNumber,
@@ -176,7 +225,7 @@ export async function GET(request: Request) {
 
       if (verifyResult.outcome === 'mismatch') {
         console.error(`Bakong verification mismatch for bill ${billNumber}:`, verifyResult.reason)
-        return NextResponse.json(
+        return noStoreJson(
           {
             success: false,
             status: 'mismatch',
@@ -191,7 +240,7 @@ export async function GET(request: Request) {
         console.error(
           `Bakong OpenAPI error for bill ${billNumber}: [${verifyResult.code}] ${verifyResult.message}`
         )
-        return NextResponse.json(
+        return noStoreJson(
           {
             success: false,
             status: 'gateway_error',
@@ -212,18 +261,21 @@ export async function GET(request: Request) {
           .eq('bill_number', billNumber)
           .eq('status', 'awaiting_payment')
 
-        return NextResponse.json({
+        return noStoreJson({
           success: true,
           status: 'expired',
           billNumber,
         })
       }
 
-      return NextResponse.json({
+      return noStoreJson({
         success: true,
         status: 'awaiting_payment',
         billNumber,
         expiresAt: session.expires_at,
+        bakongErrorCode: verifyResult.errorCode ?? null,
+        bakongMessage: verifyResult.message ?? null,
+        checkedAt: new Date().toISOString(),
       })
     }
 
@@ -238,6 +290,26 @@ export async function GET(request: Request) {
           expectedAccountId: process.env.BAKONG_ACCOUNT_ID?.trim(),
         })
 
+        console.info('[checkout/status][legacy]', {
+          billNumber,
+          outcome: verifyResult.outcome,
+          errorCode:
+            verifyResult.outcome === 'unpaid' || verifyResult.outcome === 'failed'
+              ? verifyResult.errorCode ?? null
+              : verifyResult.outcome === 'gateway_error'
+                ? verifyResult.code
+                : null,
+          message:
+            verifyResult.outcome === 'unpaid' ||
+            verifyResult.outcome === 'failed' ||
+            verifyResult.outcome === 'gateway_error'
+              ? verifyResult.message ?? null
+              : verifyResult.outcome === 'mismatch'
+                ? verifyResult.reason
+                : null,
+          endpointHost,
+        })
+
         if (verifyResult.outcome === 'completed') {
           const fulfilled = await fulfillPaymentTransaction(supabaseAdmin, {
             transaction,
@@ -246,7 +318,7 @@ export async function GET(request: Request) {
             origin: canonicalOrigin,
           })
 
-          return NextResponse.json({
+          return noStoreJson({
             success: true,
             status: 'completed',
             billNumber,
@@ -262,7 +334,7 @@ export async function GET(request: Request) {
             .eq('bill_number', billNumber)
             .eq('payment_status', 'pending')
 
-          return NextResponse.json({
+          return noStoreJson({
             success: true,
             status: 'failed',
             billNumber,
@@ -272,7 +344,7 @@ export async function GET(request: Request) {
 
         if (verifyResult.outcome === 'mismatch') {
           console.error(`Legacy Bakong verification mismatch for bill ${billNumber}:`, verifyResult.reason)
-          return NextResponse.json(
+          return noStoreJson(
             {
               success: false,
               status: 'mismatch',
@@ -287,7 +359,7 @@ export async function GET(request: Request) {
           console.error(
             `Legacy Bakong OpenAPI error for bill ${billNumber}: [${verifyResult.code}] ${verifyResult.message}`
           )
-          return NextResponse.json(
+          return noStoreJson(
             {
               success: false,
               status: 'gateway_error',
@@ -299,19 +371,28 @@ export async function GET(request: Request) {
             { status: 503 }
           )
         }
+
+        return noStoreJson({
+          success: true,
+          status: transaction.payment_status,
+          billNumber,
+          bakongErrorCode: verifyResult.errorCode ?? null,
+          bakongMessage: verifyResult.message ?? null,
+          checkedAt: new Date().toISOString(),
+        })
       }
 
-      return NextResponse.json({
+      return noStoreJson({
         success: true,
         status: transaction.payment_status,
         billNumber,
       })
     }
 
-    return NextResponse.json({ error: 'Checkout session not found' }, { status: 404 })
+    return noStoreJson({ error: 'Checkout session not found' }, { status: 404 })
   } catch (err: unknown) {
     console.error('Status polling handler error:', err)
     const message = err instanceof Error ? err.message : 'Internal Server Error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return noStoreJson({ error: message }, { status: 500 })
   }
 }
