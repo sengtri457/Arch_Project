@@ -10,13 +10,22 @@ import { Course, getLessonCoverImage } from "@/lib/courses-data"
 import { Project } from "@/lib/projects-data"
 import { getMediaUrl } from "@/lib/utils"
 import Swal from "sweetalert2"
-import { useAdminData } from "@/lib/react-query/hooks/use-admin"
+import { useAdminData, useAdminProjectsPage } from "@/lib/react-query/hooks/use-admin"
 import { useAddYoutubeVideoMutation, useUpdateYoutubeVideoMutation, useDeleteYoutubeVideoMutation } from "@/lib/react-query/hooks/use-youtube-videos"
 import { YoutubeVideo } from "@/types/youtube-video"
 import { exportCourseToExcel, exportCourseToPDF } from "@/lib/export-utils"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
 import { buildInquiryMailto, buildGmailWebUrl } from "@/lib/inquiry-utils"
 import { extractBehanceId, normalizeBehanceUrl } from "@/lib/behance"
+import {
+  ADMIN_PROJECT_CATEGORIES,
+  ADMIN_PROJECTS_PAGE_SIZES,
+  DEFAULT_ADMIN_PROJECTS_PAGE_SIZE,
+  calculateTotalPages,
+  clampPage,
+  getVisiblePageNumbers,
+  type AdminProjectSourceFilter,
+} from "@/lib/admin-projects"
 
 const MySwal = Swal.mixin({
   background: '#060010',
@@ -100,7 +109,9 @@ import {
   AlertTriangle,
   Mail,
   Copy,
-  ExternalLink
+  ExternalLink,
+  Search,
+  X
 } from "lucide-react"
 import {
   BarChart,
@@ -149,7 +160,7 @@ export default function AdminDashboard() {
   const adminData = useAdminData(activeTab)
   const profiles = adminData.profiles as AdminProfileRow[]
   const courses = adminData.courses as AdminCourseRow[]
-  const projects = adminData.projects as AdminProjectRow[]
+  const projectsCount = adminData.projectsCount
   const messages = adminData.messages as any[]
   const submissions = adminData.submissions as any[]
   const enrollments = adminData.enrollments as any[]
@@ -502,6 +513,33 @@ export default function AdminDashboard() {
     behance_url: ""
   })
   const [isSyncingBehance, setIsSyncingBehance] = useState(false)
+  const [projectPage, setProjectPage] = useState(1)
+  const [projectPageSize, setProjectPageSize] = useState<number>(DEFAULT_ADMIN_PROJECTS_PAGE_SIZE)
+  const [projectSearchInput, setProjectSearchInput] = useState("")
+  const [debouncedProjectSearch, setDebouncedProjectSearch] = useState("")
+  const [projectCategoryFilter, setProjectCategoryFilter] = useState("All")
+  const [projectSourceFilter, setProjectSourceFilter] = useState<AdminProjectSourceFilter>("all")
+  const [loadingEditProjectId, setLoadingEditProjectId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedProjectSearch(projectSearchInput)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [projectSearchInput])
+
+  const projectsPageQuery = useAdminProjectsPage({
+    enabled: activeTab === "projects",
+    page: projectPage,
+    pageSize: projectPageSize,
+    search: debouncedProjectSearch,
+    category: projectCategoryFilter,
+    source: projectSourceFilter,
+  })
+  const paginatedProjects = (projectsPageQuery.data?.items ?? []) as AdminProjectRow[]
+  const totalFilteredProjects = projectsPageQuery.data?.totalCount ?? 0
+  const totalProjectPages = calculateTotalPages(totalFilteredProjects, projectPageSize)
+  const safeProjectPage = clampPage(projectPage, totalProjectPages)
   const [uploadingImage, setUploadingImage] = useState(false)
   const [uploadingLessonAsset, setUploadingLessonAsset] = useState(false)
   const [uploadingLessonThumbnail, setUploadingLessonThumbnail] = useState(false)
@@ -1366,6 +1404,7 @@ export default function AdminDashboard() {
 
         if (error) throw error
         await MySwal.fire({ icon: 'success', title: 'Published!', text: "Project published successfully!" })
+        setProjectPage(1)
       }
 
       setShowProjectModal(false)
@@ -1396,11 +1435,66 @@ export default function AdminDashboard() {
         .eq('project_id', pId)
 
       if (error) throw error
+      if (paginatedProjects.length === 1 && safeProjectPage > 1) {
+        setProjectPage((p) => Math.max(1, p - 1))
+      }
       await MySwal.fire({ icon: 'success', title: 'Deleted!', text: "Project deleted successfully!" })
       invalidateAll()
     } catch (err: any) {
       MySwal.fire({ icon: 'error', title: 'Error', text: `Failed to delete project: ${err.message}` })
     }
+  }
+
+  // Fetch full project row on demand before opening the edit modal
+  const handleOpenEditProject = async (project: AdminProjectRow) => {
+    const rowId = project.project_id || project.id
+    setLoadingEditProjectId(rowId)
+    let fullProject: AdminProjectRow = project
+
+    try {
+      if (project.project_id) {
+        const { data, error } = await supabase
+          .from('projects')
+          .select('*')
+          .eq('project_id', project.project_id)
+          .single()
+
+        if (!error && data) {
+          fullProject = data as AdminProjectRow
+        }
+      }
+    } catch {
+      // Fall back to summary row fields if detail fetch fails transiently
+    } finally {
+      setLoadingEditProjectId(null)
+    }
+
+    setEditingProject(fullProject)
+    setProjectForm({
+      title: fullProject.title,
+      slug: fullProject.slug || fullProject.id || "",
+      description: fullProject.description || "",
+      image: fullProject.cover_image_url || fullProject.image || "",
+      category: fullProject.category || "Interior",
+      software: (fullProject.software_used ?? fullProject.software ?? "") as string,
+      is_featured: !!fullProject.is_featured,
+      year: fullProject.year || "",
+      location: fullProject.location || "",
+      price: fullProject.price || "",
+      client: fullProject.client || "",
+      scope: fullProject.scope || "",
+      features: Array.isArray(fullProject.features_json)
+        ? fullProject.features_json.join(', ')
+        : (Array.isArray(fullProject.details?.features) ? fullProject.details.features.join(', ') : ""),
+      challenges: Array.isArray(fullProject.challenges_json)
+        ? fullProject.challenges_json.join(', ')
+        : (Array.isArray(fullProject.details?.challenges) ? fullProject.details.challenges.join(', ') : ""),
+      solutions: Array.isArray(fullProject.solutions_json)
+        ? fullProject.solutions_json.join(', ')
+        : (Array.isArray(fullProject.details?.solutions) ? fullProject.details.solutions.join(', ') : ""),
+      behance_url: fullProject.behance_url || ""
+    })
+    setShowProjectModal(true)
   }
 
   // Synchronize latest public projects from Behance RSS feed
@@ -1430,6 +1524,9 @@ export default function AdminDashboard() {
         title: 'Behance Sync Complete!',
         text: data.message || `Synced ${data.inserted ?? 0} new projects.`
       })
+      if ((data.inserted ?? 0) > 0) {
+        setProjectPage(1)
+      }
       invalidateAll()
     } catch (err: any) {
       MySwal.fire({
@@ -2245,7 +2342,7 @@ export default function AdminDashboard() {
                       
                       <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
                         <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Published Projects</p>
-                        <p className="text-3xl font-bold text-white mt-2">{projects.length}</p>
+                        <p className="text-3xl font-bold text-white mt-2">{projectsCount}</p>
                       </div>
                     </div>
 
@@ -3026,138 +3123,365 @@ export default function AdminDashboard() {
                 )}
 
                 {/* 4. PROJECTS SHOWCASE TAB */}
-                {activeTab === "projects" && (
-                  <div className="space-y-6">
-                    <div className="flex flex-wrap justify-between items-center gap-3">
-                      <h2 className="text-2xl font-bold text-white">Project Showcase CMS</h2>
-                      <div className="flex items-center gap-3">
-                        <Button
-                          onClick={handleSyncBehanceProjects}
-                          disabled={isSyncingBehance}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 border border-zinc-850"
-                        >
-                          <RefreshCw className={`w-4 h-4 ${isSyncingBehance ? 'animate-spin' : ''}`} />
-                          {isSyncingBehance ? "Syncing..." : "Sync Behance"}
-                        </Button>
-                        <Button 
-                          onClick={() => {
-                            setEditingProject(null)
-                            setProjectForm({
-                              title: "",
-                              slug: "",
-                              description: "",
-                              image: "",
-                              category: "Interior",
-                              software: "SketchUp, D5 Render, Photoshop",
-                              is_featured: false,
-                              year: new Date().getFullYear().toString(),
-                              location: "Phnom Penh, Cambodia",
-                              price: "$20,000",
-                              client: "",
-                              scope: "Interior & Exterior Visualization",
-                              features: "",
-                              challenges: "",
-                              solutions: "",
-                              behance_url: ""
-                            })
-                            setShowProjectModal(true)
-                          }}
-                          className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold flex items-center gap-1.5" 
-                          style={{ backgroundColor: '#9ACD32', color: '#000' }}
-                        >
-                          <Plus className="w-4 h-4" />
-                          Create Project
-                        </Button>
-                      </div>
-                    </div>
+                {activeTab === "projects" && (() => {
+                  const hasActiveProjectFilters =
+                    projectSearchInput.trim() !== "" ||
+                    projectCategoryFilter !== "All" ||
+                    projectSourceFilter !== "all"
+                  const startIdx = totalFilteredProjects === 0 ? 0 : (safeProjectPage - 1) * projectPageSize + 1
+                  const endIdx = Math.min(safeProjectPage * projectPageSize, totalFilteredProjects)
+                  const visiblePages = getVisiblePageNumbers(safeProjectPage, totalProjectPages)
 
-                    <div className="grid grid-cols-1 gap-4">
-                      {projects.map((project) => (
-                        <div key={project.project_id || project.id} className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-xl flex items-center justify-between hover:border-zinc-800 transition-colors">
-                          <div className="flex items-center gap-4">
-                            <img 
-                              src={getMediaUrl(project.cover_image_url || project.image || "/placeholder.svg")} 
-                              onError={(e) => {
-                                e.currentTarget.src = "/placeholder.svg"
-                              }}
-                              alt="" 
-                              className="w-16 h-10 object-cover rounded" 
-                            />
-                            <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="font-bold text-white">{project.title}</h4>
-                                {(project.behance_url || project.behance_id) && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                                    Behance
-                                    {project.behance_url && (
-                                      <a
-                                        href={project.behance_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="hover:text-white inline-flex items-center"
-                                        title="Open on Behance"
-                                      >
-                                        <ExternalLink className="w-2.5 h-2.5" />
-                                      </a>
-                                    )}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-zinc-400 mt-0.5">
-                                {project.category} • {project.location || "Online"} • {project.year || "2026"}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button 
+                  return (
+                    <div className="space-y-6">
+                      <div className="flex flex-wrap justify-between items-center gap-3">
+                        <div>
+                          <h2 className="text-2xl font-bold text-white">Project Showcase CMS</h2>
+                          <p className="text-zinc-400 text-sm mt-1">
+                            {totalFilteredProjects > 0
+                              ? `Showing ${startIdx}–${endIdx} of ${totalFilteredProjects} project${totalFilteredProjects === 1 ? '' : 's'}`
+                              : "Manage portfolio projects and Behance imports."}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <Button
+                            onClick={handleSyncBehanceProjects}
+                            disabled={isSyncingBehance}
+                            className="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 border border-zinc-850"
+                          >
+                            <RefreshCw className={`w-4 h-4 ${isSyncingBehance ? 'animate-spin' : ''}`} />
+                            {isSyncingBehance ? "Syncing..." : "Sync Behance"}
+                          </Button>
+                          <Button 
+                            onClick={() => {
+                              setEditingProject(null)
+                              setProjectForm({
+                                title: "",
+                                slug: "",
+                                description: "",
+                                image: "",
+                                category: "Interior",
+                                software: "SketchUp, D5 Render, Photoshop",
+                                is_featured: false,
+                                year: new Date().getFullYear().toString(),
+                                location: "Phnom Penh, Cambodia",
+                                price: "$20,000",
+                                client: "",
+                                scope: "Interior & Exterior Visualization",
+                                features: "",
+                                challenges: "",
+                                solutions: "",
+                                behance_url: ""
+                              })
+                              setShowProjectModal(true)
+                            }}
+                            className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold flex items-center gap-1.5" 
+                            style={{ backgroundColor: '#9ACD32', color: '#000' }}
+                          >
+                            <Plus className="w-4 h-4" />
+                            Create Project
+                          </Button>
+                        </div>
+                      </div>
+
+                      {/* Search, Filter & Page Size Bar */}
+                      <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between bg-zinc-900/20 border border-zinc-850 p-4 rounded-2xl">
+                        <div className="relative flex-1 min-w-[200px]">
+                          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-500">
+                            <Search className="w-4 h-4 text-zinc-500" />
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Search by title, slug, or location..."
+                            value={projectSearchInput}
+                            onChange={(e) => {
+                              setProjectSearchInput(e.target.value)
+                              setProjectPage(1)
+                            }}
+                            className="w-full bg-zinc-900/40 border border-zinc-800 rounded-xl pl-9 pr-9 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 placeholder:text-zinc-500"
+                          />
+                          {projectSearchInput && (
+                            <button
+                              type="button"
                               onClick={() => {
-                                setEditingProject(project)
-                                 setProjectForm({
-                                  title: project.title,
-                                  slug: project.slug || project.id || "",
-                                  description: project.description || "",
-                                  image: project.cover_image_url || project.image || "",
-                                  category: project.category || "Interior",
-                                  software: (project.software_used ?? project.software ?? "") as string,
-                                  is_featured: !!project.is_featured,
-                                  year: project.year || "",
-                                  location: project.location || "",
-                                  price: project.price || "",
-                                  client: project.client || "",
-                                  scope: project.scope || "",
-                                  features: Array.isArray(project.features_json) 
-                                    ? project.features_json.join(', ') 
-                                    : (Array.isArray(project.details?.features) ? project.details.features.join(', ') : ""),
-                                  challenges: Array.isArray(project.challenges_json) 
-                                    ? project.challenges_json.join(', ') 
-                                    : (Array.isArray(project.details?.challenges) ? project.details.challenges.join(', ') : ""),
-                                  solutions: Array.isArray(project.solutions_json) 
-                                    ? project.solutions_json.join(', ') 
-                                    : (Array.isArray(project.details?.solutions) ? project.details.solutions.join(', ') : ""),
-                                  behance_url: project.behance_url || ""
-                                })
-                                setShowProjectModal(true)
+                                setProjectSearchInput("")
+                                setDebouncedProjectSearch("")
+                                setProjectPage(1)
                               }}
-                              size="sm" 
-                              variant="ghost" 
-                              className="hover:bg-zinc-800 text-zinc-300"
+                              className="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-500 hover:text-white"
+                              aria-label="Clear search"
                             >
-                              <Edit3 className="w-4 h-4" />
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <select
+                            aria-label="Filter by category"
+                            value={projectCategoryFilter}
+                            onChange={(e) => {
+                              setProjectCategoryFilter(e.target.value)
+                              setProjectPage(1)
+                            }}
+                            className="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-700"
+                          >
+                            {ADMIN_PROJECT_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat === "All" ? "All Categories" : cat}
+                              </option>
+                            ))}
+                          </select>
+
+                          <div className="flex items-center bg-zinc-900/60 border border-zinc-800 rounded-xl p-1 gap-1">
+                            {(
+                              [
+                                { id: "all", label: "All" },
+                                { id: "behance", label: "Behance" },
+                                { id: "manual", label: "Manual" },
+                              ] as const
+                            ).map((src) => (
+                              <button
+                                key={src.id}
+                                type="button"
+                                onClick={() => {
+                                  setProjectSourceFilter(src.id)
+                                  setProjectPage(1)
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                                  projectSourceFilter === src.id
+                                    ? "bg-[#9ACD32] text-black font-semibold"
+                                    : "text-zinc-400 hover:text-white"
+                                }`}
+                              >
+                                {src.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <select
+                            aria-label="Projects per page"
+                            value={projectPageSize}
+                            onChange={(e) => {
+                              setProjectPageSize(Number(e.target.value))
+                              setProjectPage(1)
+                            }}
+                            className="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-700"
+                          >
+                            {ADMIN_PROJECTS_PAGE_SIZES.map((size) => (
+                              <option key={size} value={size}>
+                                {size} / page
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* List State: Initial Skeleton, Error, Empty, or Paginated Rows */}
+                      {projectsPageQuery.isLoading ? (
+                        <div className="grid grid-cols-1 gap-4 animate-pulse">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <div
+                              key={n}
+                              className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-xl flex items-center justify-between"
+                            >
+                              <div className="flex items-center gap-4">
+                                <div className="w-16 h-10 bg-zinc-800 rounded" />
+                                <div className="space-y-2">
+                                  <div className="h-4 w-44 bg-zinc-800 rounded" />
+                                  <div className="h-3 w-32 bg-zinc-850 rounded" />
+                                </div>
+                              </div>
+                              <div className="h-8 w-16 bg-zinc-800 rounded" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : projectsPageQuery.isError ? (
+                        <div className="p-6 bg-red-950/20 border border-red-900/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="flex items-center gap-3 text-red-300 text-sm">
+                            <AlertTriangle className="w-5 h-5 shrink-0" />
+                            <span>Failed to load projects. Please check your connection and try again.</span>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => projectsPageQuery.refetch()}
+                            className="border-red-800 text-red-200 hover:bg-red-950/40 shrink-0"
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      ) : paginatedProjects.length === 0 ? (
+                        <div className="p-10 bg-zinc-900/20 border border-zinc-850 rounded-2xl text-center space-y-3">
+                          <p className="text-zinc-300 font-medium">
+                            {hasActiveProjectFilters
+                              ? "No projects match your current search or filters."
+                              : "No projects found yet. Create a project or sync from Behance."}
+                          </p>
+                          {hasActiveProjectFilters && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setProjectSearchInput("")
+                                setDebouncedProjectSearch("")
+                                setProjectCategoryFilter("All")
+                                setProjectSourceFilter("all")
+                                setProjectPage(1)
+                              }}
+                              className="border-zinc-800 text-zinc-300 hover:bg-zinc-900"
+                            >
+                              Clear Filters
                             </Button>
-                            <Button 
-                              onClick={() => { if (project.project_id) handleDeleteProject(project.project_id) }}
-                              size="sm" 
-                              variant="ghost" 
-                              className="hover:bg-red-950/20 text-red-400 hover:text-red-400"
+                          )}
+                        </div>
+                      ) : (
+                        <div
+                          className={`grid grid-cols-1 gap-4 transition-opacity duration-150 ${
+                            projectsPageQuery.isFetching ? "opacity-60" : "opacity-100"
+                          }`}
+                        >
+                          {paginatedProjects.map((project) => {
+                            const rowId = project.project_id || project.id
+                            const isOpeningEdit = loadingEditProjectId === rowId
+                            return (
+                              <div key={rowId} className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-xl flex items-center justify-between hover:border-zinc-800 transition-colors">
+                                <div className="flex items-center gap-4 min-w-0">
+                                  <img 
+                                    src={getMediaUrl(project.cover_image_url || project.image || "/placeholder.svg")} 
+                                    loading="lazy"
+                                    decoding="async"
+                                    width={64}
+                                    height={40}
+                                    onError={(e) => {
+                                      e.currentTarget.src = "/placeholder.svg"
+                                    }}
+                                    alt="" 
+                                    className="w-16 h-10 object-cover rounded shrink-0 bg-zinc-950" 
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <h4 className="font-bold text-white truncate">{project.title}</h4>
+                                      {project.is_featured && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                          <Star className="w-2.5 h-2.5 fill-amber-300" />
+                                          Featured
+                                        </span>
+                                      )}
+                                      {(project.behance_url || project.behance_id) && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                                          Behance
+                                          {project.behance_url && (
+                                            <a
+                                              href={project.behance_url}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="hover:text-white inline-flex items-center"
+                                              title="Open on Behance"
+                                            >
+                                              <ExternalLink className="w-2.5 h-2.5" />
+                                            </a>
+                                          )}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                                      {project.category} • {project.location || "Online"} • {project.year || "2026"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <Button 
+                                    onClick={() => handleOpenEditProject(project)}
+                                    disabled={isOpeningEdit}
+                                    size="sm" 
+                                    variant="ghost" 
+                                    className="hover:bg-zinc-800 text-zinc-300"
+                                  >
+                                    {isOpeningEdit ? (
+                                      <Loader2 className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                      <Edit3 className="w-4 h-4" />
+                                    )}
+                                  </Button>
+                                  <Button 
+                                    onClick={() => { if (project.project_id) handleDeleteProject(project.project_id) }}
+                                    size="sm" 
+                                    variant="ghost" 
+                                    className="hover:bg-red-950/20 text-red-400 hover:text-red-400"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {/* Pagination Controls */}
+                      {totalProjectPages > 1 && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-zinc-900">
+                          <p className="text-xs text-zinc-500">
+                            Showing {startIdx}–{endIdx} of {totalFilteredProjects} projects (Page {safeProjectPage} of {totalProjectPages})
+                          </p>
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            <Button
+                              disabled={safeProjectPage <= 1 || projectsPageQuery.isFetching}
+                              onClick={() => setProjectPage((p) => Math.max(1, p - 1))}
+                              size="sm"
+                              variant="outline"
+                              className="border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <ChevronLeft className="w-4 h-4" /> Previous
+                            </Button>
+
+                            {visiblePages.map((entry, idx) =>
+                              entry === "ellipsis" ? (
+                                <span
+                                  key={`ellipsis-${idx}`}
+                                  className="px-2 text-xs text-zinc-500 select-none"
+                                >
+                                  ...
+                                </span>
+                              ) : (
+                                <Button
+                                  key={entry}
+                                  disabled={projectsPageQuery.isFetching}
+                                  onClick={() => setProjectPage(entry)}
+                                  size="sm"
+                                  variant={entry === safeProjectPage ? "default" : "outline"}
+                                  className={
+                                    entry === safeProjectPage
+                                      ? "text-xs font-bold text-black hover:opacity-90"
+                                      : "border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                                  }
+                                  style={
+                                    entry === safeProjectPage
+                                      ? { backgroundColor: '#9ACD32', color: '#000' }
+                                      : undefined
+                                  }
+                                >
+                                  {entry}
+                                </Button>
+                              )
+                            )}
+
+                            <Button
+                              disabled={safeProjectPage >= totalProjectPages || projectsPageQuery.isFetching}
+                              onClick={() => setProjectPage((p) => Math.min(totalProjectPages, p + 1))}
+                              size="sm"
+                              variant="outline"
+                              className="border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                            >
+                              Next <ChevronRight className="w-4 h-4" />
                             </Button>
                           </div>
                         </div>
-                      ))}
+                      )}
                     </div>
-                  </div>
-                )}
+                  )
+                })()}
 
                 {/* STUDENT WORK SHOWCASE TAB */}
                 {activeTab === "student-showcase" && (
