@@ -40,7 +40,10 @@ export function useAdminData(activeTab: string) {
   const projects = useQuery({
     queryKey: queryKeys.admin.projects,
     queryFn: async () => {
-      const { data } = await supabase.from("projects").select("*");
+      const { data } = await supabase
+        .from("projects")
+        .select("*")
+        .order("created_at", { ascending: false });
       return data || [];
     },
     staleTime: 2 * 60 * 1000,

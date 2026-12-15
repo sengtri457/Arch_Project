@@ -16,6 +16,7 @@ import { YoutubeVideo } from "@/types/youtube-video"
 import { exportCourseToExcel, exportCourseToPDF } from "@/lib/export-utils"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
 import { buildInquiryMailto, buildGmailWebUrl } from "@/lib/inquiry-utils"
+import { extractBehanceId, normalizeBehanceUrl } from "@/lib/behance"
 
 const MySwal = Swal.mixin({
   background: '#060010',
@@ -54,6 +55,8 @@ type AdminProjectRow = Project & {
   features_json?: string[] | null
   challenges_json?: string[] | null
   solutions_json?: string[] | null
+  behance_id?: string | null
+  behance_url?: string | null
 }
 
 type AdminProfileRow = Profile & {
@@ -495,8 +498,10 @@ export default function AdminDashboard() {
     scope: "",
     features: "",
     challenges: "",
-    solutions: ""
+    solutions: "",
+    behance_url: ""
   })
+  const [isSyncingBehance, setIsSyncingBehance] = useState(false)
   const [uploadingImage, setUploadingImage] = useState(false)
   const [uploadingLessonAsset, setUploadingLessonAsset] = useState(false)
   const [uploadingLessonThumbnail, setUploadingLessonThumbnail] = useState(false)
@@ -1285,6 +1290,23 @@ export default function AdminDashboard() {
     const challengesArr = projectForm.challenges.split(',').map((c: any) => c.trim()).filter(Boolean)
     const solutionsArr = projectForm.solutions.split(',').map((s: any) => s.trim()).filter(Boolean)
 
+    const rawBehanceUrl = projectForm.behance_url.trim()
+    let normalizedBehanceUrl: string | null = null
+    let derivedBehanceId: string | null = editingProject?.behance_id || null
+
+    if (rawBehanceUrl) {
+      normalizedBehanceUrl = normalizeBehanceUrl(rawBehanceUrl)
+      derivedBehanceId = extractBehanceId(rawBehanceUrl)
+      if (!normalizedBehanceUrl || !derivedBehanceId) {
+        MySwal.fire({
+          icon: 'error',
+          title: 'Invalid Behance URL',
+          text: 'Please provide a valid Behance gallery URL (e.g. https://www.behance.net/gallery/259926371/BLACKFRAME-CABIN) or leave it blank.'
+        })
+        return
+      }
+    }
+
     try {
       if (editingProject) {
         // Update
@@ -1305,7 +1327,9 @@ export default function AdminDashboard() {
             scope: projectForm.scope,
             features_json: featuresArr,
             challenges_json: challengesArr,
-            solutions_json: solutionsArr
+            solutions_json: solutionsArr,
+            behance_url: normalizedBehanceUrl,
+            behance_id: rawBehanceUrl ? derivedBehanceId : null
           })
           .eq('project_id', editingProject.project_id)
 
@@ -1335,7 +1359,9 @@ export default function AdminDashboard() {
             scope: projectForm.scope,
             features_json: featuresArr,
             challenges_json: challengesArr,
-            solutions_json: solutionsArr
+            solutions_json: solutionsArr,
+            behance_url: normalizedBehanceUrl,
+            behance_id: rawBehanceUrl ? derivedBehanceId : null
           })
 
         if (error) throw error
@@ -1374,6 +1400,45 @@ export default function AdminDashboard() {
       invalidateAll()
     } catch (err: any) {
       MySwal.fire({ icon: 'error', title: 'Error', text: `Failed to delete project: ${err.message}` })
+    }
+  }
+
+  // Synchronize latest public projects from Behance RSS feed
+  const handleSyncBehanceProjects = async () => {
+    const result = await MySwal.fire({
+      title: 'Sync Behance Projects?',
+      text: 'This will import new public projects from your Behance feed. Existing projects and Admin edits will never be overwritten.',
+      icon: 'info',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, sync now',
+      cancelButtonText: 'Cancel'
+    })
+
+    if (!result.isConfirmed) return
+
+    setIsSyncingBehance(true)
+    try {
+      const res = await fetch('/api/behance/sync', { method: 'POST' })
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Behance sync failed')
+      }
+
+      await MySwal.fire({
+        icon: 'success',
+        title: 'Behance Sync Complete!',
+        text: data.message || `Synced ${data.inserted ?? 0} new projects.`
+      })
+      invalidateAll()
+    } catch (err: any) {
+      MySwal.fire({
+        icon: 'error',
+        title: 'Sync Failed',
+        text: err.message || 'An error occurred during Behance synchronization.'
+      })
+    } finally {
+      setIsSyncingBehance(false)
     }
   }
 
@@ -2963,36 +3028,47 @@ export default function AdminDashboard() {
                 {/* 4. PROJECTS SHOWCASE TAB */}
                 {activeTab === "projects" && (
                   <div className="space-y-6">
-                    <div className="flex justify-between items-center">
+                    <div className="flex flex-wrap justify-between items-center gap-3">
                       <h2 className="text-2xl font-bold text-white">Project Showcase CMS</h2>
-                      <Button 
-                        onClick={() => {
-                          setEditingProject(null)
-                           setProjectForm({
-                            title: "",
-                            slug: "",
-                            description: "",
-                            image: "",
-                            category: "Interior",
-                            software: "SketchUp, D5 Render, Photoshop",
-                            is_featured: false,
-                            year: new Date().getFullYear().toString(),
-                            location: "Phnom Penh, Cambodia",
-                            price: "$20,000",
-                            client: "",
-                            scope: "Interior & Exterior Visualization",
-                            features: "",
-                            challenges: "",
-                            solutions: ""
-                          })
-                          setShowProjectModal(true)
-                        }}
-                        className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold flex items-center gap-1.5" 
-                        style={{ backgroundColor: '#9ACD32', color: '#000' }}
-                      >
-                        <Plus className="w-4 h-4" />
-                        Create Project
-                      </Button>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          onClick={handleSyncBehanceProjects}
+                          disabled={isSyncingBehance}
+                          className="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 border border-zinc-850"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${isSyncingBehance ? 'animate-spin' : ''}`} />
+                          {isSyncingBehance ? "Syncing..." : "Sync Behance"}
+                        </Button>
+                        <Button 
+                          onClick={() => {
+                            setEditingProject(null)
+                            setProjectForm({
+                              title: "",
+                              slug: "",
+                              description: "",
+                              image: "",
+                              category: "Interior",
+                              software: "SketchUp, D5 Render, Photoshop",
+                              is_featured: false,
+                              year: new Date().getFullYear().toString(),
+                              location: "Phnom Penh, Cambodia",
+                              price: "$20,000",
+                              client: "",
+                              scope: "Interior & Exterior Visualization",
+                              features: "",
+                              challenges: "",
+                              solutions: "",
+                              behance_url: ""
+                            })
+                            setShowProjectModal(true)
+                          }}
+                          className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold flex items-center gap-1.5" 
+                          style={{ backgroundColor: '#9ACD32', color: '#000' }}
+                        >
+                          <Plus className="w-4 h-4" />
+                          Create Project
+                        </Button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-4">
@@ -3008,7 +3084,25 @@ export default function AdminDashboard() {
                               className="w-16 h-10 object-cover rounded" 
                             />
                             <div>
-                              <h4 className="font-bold text-white">{project.title}</h4>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h4 className="font-bold text-white">{project.title}</h4>
+                                {(project.behance_url || project.behance_id) && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                                    Behance
+                                    {project.behance_url && (
+                                      <a
+                                        href={project.behance_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="hover:text-white inline-flex items-center"
+                                        title="Open on Behance"
+                                      >
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                      </a>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-xs text-zinc-400 mt-0.5">
                                 {project.category} • {project.location || "Online"} • {project.year || "2026"}
                               </p>
@@ -3039,7 +3133,8 @@ export default function AdminDashboard() {
                                     : (Array.isArray(project.details?.challenges) ? project.details.challenges.join(', ') : ""),
                                   solutions: Array.isArray(project.solutions_json) 
                                     ? project.solutions_json.join(', ') 
-                                    : (Array.isArray(project.details?.solutions) ? project.details.solutions.join(', ') : "")
+                                    : (Array.isArray(project.details?.solutions) ? project.details.solutions.join(', ') : ""),
+                                  behance_url: project.behance_url || ""
                                 })
                                 setShowProjectModal(true)
                               }}
@@ -5265,8 +5360,11 @@ export default function AdminDashboard() {
                     >
                       <option>Interior</option>
                       <option>Exterior</option>
-                      <option>Landscape</option>
+                      <option>Residential</option>
+                      <option>Office</option>
                       <option>Commercial</option>
+                      <option>Institutional</option>
+                      <option>Landscape</option>
                     </select>
                   </div>
                 </div>
@@ -5317,7 +5415,6 @@ export default function AdminDashboard() {
                   <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Software Stack (Comma separated)</label>
                   <input 
                     type="text" 
-                    required 
                     value={projectForm.software} 
                     onChange={(e) => setProjectForm({ ...projectForm, software: e.target.value })} 
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
@@ -5429,10 +5526,20 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
+                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Behance Project URL (Optional)</label>
+                  <input 
+                    type="url" 
+                    value={projectForm.behance_url} 
+                    onChange={(e) => setProjectForm({ ...projectForm, behance_url: e.target.value })} 
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    placeholder="https://www.behance.net/gallery/..."
+                  />
+                </div>
+
+                <div>
                   <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Description</label>
                   <textarea 
                     rows={3} 
-                    required 
                     value={projectForm.description} 
                     onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} 
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
