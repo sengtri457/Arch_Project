@@ -34,6 +34,8 @@ export interface Project {
     author: string
     role: string
   }
+  behanceId?: string
+  behanceUrl?: string
 }
 
 export const projects: Project[] = [

@@ -70,7 +70,9 @@ export function mapDbProjectToFrontend(dbProj: any): Project {
       : [],
     gallery,
     videos: videos.length > 0 ? videos : undefined,
-    testimonials: testimonial
+    testimonials: testimonial,
+    behanceId: dbProj.behance_id || undefined,
+    behanceUrl: dbProj.behance_url || undefined
   }
 }
 
@@ -114,6 +116,7 @@ export const db = {
         .from('projects')
         .select('*')
         .eq('is_published', true)
+        .order('created_at', { ascending: false })
 
       if (filters?.category && filters.category !== 'All') {
         query = query.ilike('category', filters.category)
@@ -143,8 +146,10 @@ export const db = {
         }
 
         const software = dbProj.software_used 
-          ? dbProj.software_used.split(',').map((s: string) => s.trim())
+          ? dbProj.software_used.split(',').map((s: string) => s.trim()).filter(Boolean)
           : []
+
+        const isBehance = Boolean(dbProj.behance_id || dbProj.behance_url)
 
         return {
           id: dbProj.slug,
@@ -154,13 +159,13 @@ export const db = {
           description: dbProj.description || "",
           image: dbProj.cover_image_url || "/placeholder.jpg",
           year: dbProj.year || "2026",
-          location: dbProj.location || "Online",
-          price: dbProj.price || 0,
+          location: dbProj.location || (isBehance ? "" : "Online"),
+          price: dbProj.price || "",
           details: {
-            client: dbProj.client || "ArchViz Client",
-            scope: dbProj.scope || "Visualization",
+            client: dbProj.client || (isBehance ? "" : "ArchViz Client"),
+            scope: dbProj.scope || (isBehance ? "" : "Visualization"),
             software: software,
-            duration: "4 weeks",
+            duration: isBehance ? "" : "4 weeks",
             area: undefined,
             bedrooms: undefined,
             bathrooms: undefined,
@@ -172,7 +177,9 @@ export const db = {
           images: galleryUrls,
           gallery,
           videos: undefined,
-          testimonials: undefined
+          testimonials: undefined,
+          behanceId: dbProj.behance_id || undefined,
+          behanceUrl: dbProj.behance_url || undefined
         }
       })
     } catch (err) {
@@ -205,8 +212,10 @@ export const db = {
       }
 
       const software = data.software_used 
-        ? data.software_used.split(',').map((s: string) => s.trim())
+        ? data.software_used.split(',').map((s: string) => s.trim()).filter(Boolean)
         : []
+
+      const isBehance = Boolean(data.behance_id || data.behance_url)
 
       return {
         id: data.slug,
@@ -216,13 +225,13 @@ export const db = {
         description: data.description || "",
         image: data.cover_image_url || "/placeholder.jpg",
         year: data.year || "2026",
-        location: data.location || "Online",
-        price: data.price || 0,
+        location: data.location || (isBehance ? "" : "Online"),
+        price: data.price || "",
         details: {
-          client: data.client || "ArchViz Client",
-          scope: data.scope || "Visualization",
+          client: data.client || (isBehance ? "" : "ArchViz Client"),
+          scope: data.scope || (isBehance ? "" : "Visualization"),
           software: software,
-          duration: "4 weeks",
+          duration: isBehance ? "" : "4 weeks",
           area: undefined,
           bedrooms: undefined,
           bathrooms: undefined,
@@ -234,7 +243,9 @@ export const db = {
         images: galleryUrls,
         gallery,
         videos: undefined,
-        testimonials: undefined
+        testimonials: undefined,
+        behanceId: data.behance_id || undefined,
+        behanceUrl: data.behance_url || undefined
       }
     } catch (err) {
       console.warn(`Failed to fetch project ${slug} from Supabase, falling back to mock data:`, err)

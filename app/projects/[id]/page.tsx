@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ExternalLink } from "lucide-react"
 import { createClient as createServerClient } from "@/lib/supabase/server"
 import { createClient as createClientClient } from "@/lib/supabase/client"
 import { db } from "@/lib/supabase/db"
@@ -104,6 +104,15 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     { name: project.title, url: `/projects/${id}` },
   ])
 
+  const hasCategorizedGallery = Boolean(
+    project.gallery &&
+      ((project.gallery.exterior?.length ?? 0) > 0 ||
+        (project.gallery.interior?.length ?? 0) > 0 ||
+        (project.gallery.details?.length ?? 0) > 0 ||
+        (project.gallery.aerial?.length ?? 0) > 0)
+  )
+  const hasLocalGallery = hasCategorizedGallery || Boolean(project.images && project.images.length > 0)
+
   return (
     <main className="min-h-screen bg-background">
       <JsonLd data={projectSchema} />
@@ -150,7 +159,27 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12 mb-16">
           {/* Main Content */}
           <div className="lg:col-span-2">
-            <p className="text-xl text-muted-foreground leading-relaxed mb-8">{project.description}</p>
+            {project.description ? (
+              <p className="text-xl text-muted-foreground leading-relaxed mb-8">{project.description}</p>
+            ) : project.behanceUrl ? (
+              <p className="text-xl text-muted-foreground leading-relaxed mb-8">
+                Explore this architectural visualization showcase on Behance or browse the preview below.
+              </p>
+            ) : null}
+
+            {project.behanceUrl && (
+              <div className="mb-8">
+                <a
+                  href={project.behanceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  <span>View Full Project on Behance</span>
+                  <ExternalLink size={16} />
+                </a>
+              </div>
+            )}
             
             {/* Project Features */}
             {project.details.features && project.details.features.length > 0 && (
@@ -203,18 +232,24 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
           {/* Project Details Sidebar */}
           <div className="space-y-8">
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Location</h3>
-              <p className="text-foreground">{project.location}</p>
-            </div>
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Scope</h3>
-              <p className="text-foreground">{project.details.scope}</p>
-            </div>
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Duration</h3>
-              <p className="text-foreground">{project.details.duration}</p>
-            </div>
+            {project.location && (
+              <div>
+                <h3 className="text-sm font-medium text-muted-foreground mb-2">Location</h3>
+                <p className="text-foreground">{project.location}</p>
+              </div>
+            )}
+            {project.details.scope && (
+              <div>
+                <h3 className="text-sm font-medium text-muted-foreground mb-2">Scope</h3>
+                <p className="text-foreground">{project.details.scope}</p>
+              </div>
+            )}
+            {project.details.duration && (
+              <div>
+                <h3 className="text-sm font-medium text-muted-foreground mb-2">Duration</h3>
+                <p className="text-foreground">{project.details.duration}</p>
+              </div>
+            )}
             {(project.details.bedrooms || project.details.bathrooms || project.details.floors) && (
               <div>
                 <h3 className="text-sm font-medium text-muted-foreground mb-2">Specifications</h3>
@@ -231,16 +266,32 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
                 </div>
               </div>
             )}
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Software</h3>
-              <div className="flex flex-wrap gap-2">
-                {project.details.software.map((software) => (
-                  <span key={software} className="px-3 py-1 bg-secondary text-foreground text-sm">
-                    {software}
-                  </span>
-                ))}
+            {project.details.software.length > 0 && (
+              <div>
+                <h3 className="text-sm font-medium text-muted-foreground mb-2">Software</h3>
+                <div className="flex flex-wrap gap-2">
+                  {project.details.software.map((software) => (
+                    <span key={software} className="px-3 py-1 bg-secondary text-foreground text-sm">
+                      {software}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+            {project.behanceUrl && (
+              <div>
+                <h3 className="text-sm font-medium text-muted-foreground mb-2">Behance</h3>
+                <a
+                  href={project.behanceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                >
+                  <span>View on Behance</span>
+                  <ExternalLink size={14} />
+                </a>
+              </div>
+            )}
             {project.testimonials && (
               <div className="border-t pt-8">
                 <h3 className="text-sm font-medium text-muted-foreground mb-2">Client Testimonial</h3>
@@ -269,19 +320,47 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       )}
 
       {/* Image Gallery - Enhanced with View Modes */}
-      {(project.gallery && Object.keys(project.gallery).length > 0) || (project.images && project.images.length > 0) ? (
+      {hasLocalGallery ? (
         <div className="container mx-auto px-6 mb-16">
           <h2 className="text-3xl font-bold text-foreground mb-12 text-center">Project Gallery</h2>
           
           {/* Categorized Gallery with View Modes */}
-          {project.gallery && Object.keys(project.gallery).length > 0 && (
+          {hasCategorizedGallery && (
             <EnhancedCategorizedGallery gallery={project.gallery} title={project.title} />
           )}
 
           {/* Fallback to enhanced gallery if categorized gallery is not available */}
-          {(!project.gallery || Object.keys(project.gallery).length === 0) && project.images && project.images.length > 0 && (
+          {!hasCategorizedGallery && project.images && project.images.length > 0 && (
             <EnhancedProjectGallery images={project.images} title={project.title} />
           )}
+        </div>
+      ) : project.behanceId && project.behanceUrl ? (
+        <div className="container mx-auto px-6 mb-16">
+          <h2 className="text-3xl font-bold text-foreground mb-4 text-center">Behance Showcase</h2>
+          <p className="text-center text-muted-foreground mb-8 max-w-2xl mx-auto">
+            Preview the project card below or open the full multi-image presentation directly on Behance.
+          </p>
+          <div className="max-w-3xl mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-border bg-card">
+            <iframe
+              src={`https://www.behance.net/embed/project/${project.behanceId}?ilo0=1`}
+              title={`${project.title} — Behance Showcase`}
+              loading="lazy"
+              allowFullScreen
+              referrerPolicy="no-referrer-when-downgrade"
+              className="w-full h-full border-0"
+            />
+          </div>
+          <div className="text-center mt-6">
+            <a
+              href={project.behanceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+            >
+              <span>Open Full Project on Behance</span>
+              <ExternalLink size={15} />
+            </a>
+          </div>
         </div>
       ) : null}
 
