@@ -16,7 +16,11 @@ import { YoutubeVideo } from "@/types/youtube-video"
 import { exportCourseToExcel, exportCourseToPDF } from "@/lib/export-utils"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
 import { buildInquiryMailto, buildGmailWebUrl } from "@/lib/inquiry-utils"
-import { extractBehanceId, normalizeBehanceUrl } from "@/lib/behance"
+import {
+  MAX_BEHANCE_IMPORT_URLS,
+  extractBehanceId,
+  normalizeBehanceUrl,
+} from "@/lib/behance"
 import {
   ADMIN_PROJECT_CATEGORIES,
   ADMIN_PROJECTS_PAGE_SIZES,
@@ -513,6 +517,10 @@ export default function AdminDashboard() {
     behance_url: ""
   })
   const [isSyncingBehance, setIsSyncingBehance] = useState(false)
+  const [showBehanceImportModal, setShowBehanceImportModal] = useState(false)
+  const [behanceImportUrlsText, setBehanceImportUrlsText] = useState("")
+  const [behanceImportYear, setBehanceImportYear] = useState(new Date().getFullYear().toString())
+  const [isImportingBehanceUrls, setIsImportingBehanceUrls] = useState(false)
   const [projectPage, setProjectPage] = useState(1)
   const [projectPageSize, setProjectPageSize] = useState<number>(DEFAULT_ADMIN_PROJECTS_PAGE_SIZE)
   const [projectSearchInput, setProjectSearchInput] = useState("")
@@ -1536,6 +1544,70 @@ export default function AdminDashboard() {
       })
     } finally {
       setIsSyncingBehance(false)
+    }
+  }
+
+  // Batch import older Behance gallery URLs via public embed metadata
+  const handleImportBehanceUrls = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!behanceImportUrlsText.trim()) {
+      MySwal.fire({
+        icon: 'warning',
+        title: 'URLs Required',
+        text: 'Please paste at least one Behance project URL.'
+      })
+      return
+    }
+
+    setIsImportingBehanceUrls(true)
+    try {
+      const res = await fetch('/api/behance/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          urlsText: behanceImportUrlsText,
+          defaultYear: behanceImportYear,
+        })
+      })
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Behance URL import failed')
+      }
+
+      const failedList: Array<{ line: string; reason: string }> = Array.isArray(data.failed)
+        ? data.failed
+        : []
+      const failedPreview = failedList
+        .slice(0, 5)
+        .map((item) => `• ${item.line}: ${item.reason}`)
+        .join('\n')
+      const summary = failedPreview
+        ? `${data.message}\n\nFailed:\n${failedPreview}${failedList.length > 5 ? `\n...and ${failedList.length - 5} more.` : ''}`
+        : data.message
+
+      if ((data.inserted ?? 0) > 0 || failedList.length === 0) {
+        setShowBehanceImportModal(false)
+        setBehanceImportUrlsText("")
+      }
+      if ((data.inserted ?? 0) > 0) {
+        setProjectPage(1)
+      }
+      invalidateAll()
+
+      await MySwal.fire({
+        icon: failedList.length > 0 && (data.inserted ?? 0) === 0 ? 'warning' : 'success',
+        title: 'Behance Import Complete',
+        text: summary
+      })
+    } catch (err: any) {
+      MySwal.fire({
+        icon: 'error',
+        title: 'Import Failed',
+        text: err.message || 'An error occurred while importing Behance URLs.'
+      })
+    } finally {
+      setIsImportingBehanceUrls(false)
     }
   }
 
@@ -3143,7 +3215,7 @@ export default function AdminDashboard() {
                               : "Manage portfolio projects and Behance imports."}
                           </p>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <Button
                             onClick={handleSyncBehanceProjects}
                             disabled={isSyncingBehance}
@@ -3151,6 +3223,13 @@ export default function AdminDashboard() {
                           >
                             <RefreshCw className={`w-4 h-4 ${isSyncingBehance ? 'animate-spin' : ''}`} />
                             {isSyncingBehance ? "Syncing..." : "Sync Behance"}
+                          </Button>
+                          <Button
+                            onClick={() => setShowBehanceImportModal(true)}
+                            className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-1.5 border border-zinc-800"
+                          >
+                            <Upload className="w-4 h-4" />
+                            Import URLs
                           </Button>
                           <Button 
                             onClick={() => {
@@ -5883,6 +5962,78 @@ export default function AdminDashboard() {
             </form>
           </div>
         )}
+
+        {/* 2B. IMPORT OLDER BEHANCE URLS MODAL */}
+        {showBehanceImportModal && (() => {
+          const lineCount = behanceImportUrlsText
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean).length
+
+          return (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
+              <form onSubmit={handleImportBehanceUrls} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
+                <div>
+                  <h3 className="text-xl font-bold text-white">Import Older Behance Projects</h3>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Paste up to {MAX_BEHANCE_IMPORT_URLS} Behance gallery URLs per batch (one per line). Existing projects are skipped automatically and never overwritten.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold text-zinc-400 uppercase">Behance Gallery URLs</label>
+                      <span className={`text-xs font-mono ${lineCount > MAX_BEHANCE_IMPORT_URLS ? 'text-amber-400' : 'text-zinc-500'}`}>
+                        {lineCount} / {MAX_BEHANCE_IMPORT_URLS} URLs
+                      </span>
+                    </div>
+                    <textarea
+                      rows={7}
+                      required
+                      value={behanceImportUrlsText}
+                      onChange={(e) => setBehanceImportUrlsText(e.target.value)}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono resize-y"
+                      placeholder={"https://www.behance.net/gallery/259926371/BLACKFRAME-CABIN\nhttps://www.behance.net/gallery/259100919/Madam-Aesthetic-Salon"}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Default Year (Optional)</label>
+                    <input
+                      type="text"
+                      value={behanceImportYear}
+                      onChange={(e) => setBehanceImportYear(e.target.value)}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      placeholder="e.g. 2024"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-3 justify-end pt-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={isImportingBehanceUrls}
+                    onClick={() => setShowBehanceImportModal(false)}
+                    className="text-zinc-400 hover:text-white"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isImportingBehanceUrls}
+                    className="bg-primary text-black font-bold px-6 flex items-center gap-2"
+                    style={{ backgroundColor: '#9ACD32', color: '#000' }}
+                  >
+                    {isImportingBehanceUrls && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {isImportingBehanceUrls ? "Importing..." : "Import Projects"}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          )
+        })()}
 
         {/* STUDENT WORK SHOWCASE MODAL */}
         {showStudentWorkModal && (
