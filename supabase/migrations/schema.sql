@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS public.projects (
     features_json JSONB DEFAULT '[]',
     challenges_json JSONB DEFAULT '[]',
     solutions_json JSONB DEFAULT '[]',
+    behance_id TEXT,
+    behance_url TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );
 

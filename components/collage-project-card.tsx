@@ -161,6 +161,9 @@ export function CollageProjectCard({ project, size = "large" }: CollageProjectCa
           ) : (
             <img
               src={displayImage ? getMediaUrl(displayImage) : "/placeholder.svg"}
+              onError={(e) => {
+                e.currentTarget.src = "/placeholder.svg"
+              }}
               alt={project.title}
               className={`w-full h-full object-cover transition-transform duration-700 ${
                 isHovered ? "scale-110" : "scale-100"
