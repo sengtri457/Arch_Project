@@ -328,3 +328,186 @@ export function filterNewBehanceProjects(
 
   return { toInsert, skipped }
 }
+
+export const MAX_BEHANCE_IMPORT_URLS = 25
+
+export interface ParsedBehanceUrlItem {
+  behanceId: string
+  behanceUrl: string
+  rawLine: string
+}
+
+export interface InvalidBehanceUrlLine {
+  line: string
+  reason: string
+}
+
+export interface BehanceUrlListResult {
+  valid: ParsedBehanceUrlItem[]
+  invalid: InvalidBehanceUrlLine[]
+  duplicateCount: number
+  truncatedCount: number
+}
+
+export interface BehanceEmbedMeta {
+  title: string
+  coverImageUrl: string
+}
+
+const EMBED_COVER_SIZE_PRIORITY = [
+  'max_808_webp',
+  'max_808',
+  '808_webp',
+  '808',
+  '404_webp',
+  '404',
+  'original_webp',
+  'original',
+] as const
+
+/**
+ * Builds Behance's official public embed URL for a numeric project ID.
+ */
+export function buildBehanceEmbedUrl(behanceId: string): string {
+  return `https://www.behance.net/embed/project/${encodeURIComponent(behanceId)}?ilo0=1`
+}
+
+/**
+ * Normalizes an optional 4-digit year input or falls back to the current UTC year.
+ */
+export function normalizeImportYear(rawYear?: string): string {
+  const trimmed = (rawYear || '').trim()
+  if (/^(19|20)\d{2}$/.test(trimmed)) {
+    return trimmed
+  }
+  return new Date().getUTCFullYear().toString()
+}
+
+/**
+ * Parses newline-separated Behance gallery URLs, enforcing host/path validation, deduplication, and batch cap.
+ */
+export function parseBehanceUrlList(
+  rawText: string,
+  maxItems: number = MAX_BEHANCE_IMPORT_URLS
+): BehanceUrlListResult {
+  const lines = (rawText || '').split(/\r?\n/)
+  const valid: ParsedBehanceUrlItem[] = []
+  const invalid: InvalidBehanceUrlLine[] = []
+  const seenIds = new Set<string>()
+  let duplicateCount = 0
+  let truncatedCount = 0
+
+  for (const raw of lines) {
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+
+    const behanceId = extractBehanceId(trimmed)
+    const behanceUrl = normalizeBehanceUrl(trimmed)
+
+    if (!behanceId || !behanceUrl) {
+      invalid.push({
+        line: trimmed,
+        reason: 'Must be a valid behance.net/gallery/<id> URL',
+      })
+      continue
+    }
+
+    if (seenIds.has(behanceId)) {
+      duplicateCount++
+      continue
+    }
+
+    seenIds.add(behanceId)
+
+    if (valid.length >= maxItems) {
+      truncatedCount++
+      continue
+    }
+
+    valid.push({
+      behanceId,
+      behanceUrl,
+      rawLine: trimmed,
+    })
+  }
+
+  return { valid, invalid, duplicateCount, truncatedCount }
+}
+
+function isTrustedBehanceCdnUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url.trim())
+    if (parsed.protocol !== 'https:') return null
+    if (parsed.hostname.toLowerCase() !== 'mir-s3-cdn-cf.behance.net') {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Extracts project title and highest-priority cover image URL from Behance's official embed HTML.
+ */
+export function parseBehanceEmbedMeta(html: string): BehanceEmbedMeta | null {
+  if (!html) return null
+
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
+  if (!titleMatch?.[1]) return null
+
+  const title = decodeHtmlEntities(titleMatch[1])
+    .replace(/\s*::\s*Behance\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const lowerTitle = title.toLowerCase()
+  if (
+    !title ||
+    lowerTitle === 'behance' ||
+    lowerTitle.includes('page not found') ||
+    lowerTitle.includes('not found')
+  ) {
+    return null
+  }
+
+  // Require an explicit filename with extension so bare CDN config prefixes are ignored
+  const coverRegex =
+    /https:\/\/mir-s3-cdn-cf\.behance\.net\/projects\/(max_808_webp|max_808|808_webp|808|404_webp|404|original_webp|original)\/([^"'\s<>\\]+\.[a-z0-9]+)/gi
+
+  const candidatesBySize = new Map<string, string>()
+  let match: RegExpExecArray | null
+
+  while ((match = coverRegex.exec(html)) !== null) {
+    const sizeKey = match[1].toLowerCase()
+    const verified = isTrustedBehanceCdnUrl(match[0])
+    if (verified && !candidatesBySize.has(sizeKey)) {
+      candidatesBySize.set(sizeKey, verified)
+    }
+  }
+
+  let coverImageUrl: string | null = null
+  for (const sizeKey of EMBED_COVER_SIZE_PRIORITY) {
+    const found = candidatesBySize.get(sizeKey)
+    if (found) {
+      coverImageUrl = found
+      break
+    }
+  }
+
+  if (!coverImageUrl) {
+    const ogMatch =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)
+    if (ogMatch?.[1]) {
+      coverImageUrl = isTrustedBehanceCdnUrl(decodeHtmlEntities(ogMatch[1]))
+    }
+  }
+
+  if (!coverImageUrl) return null
+
+  return {
+    title,
+    coverImageUrl,
+  }
+}
