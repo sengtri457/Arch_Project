@@ -1,6 +1,16 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/react-query/query-keys";
+import {
+  buildProjectsSearchFilter,
+  calculatePaginationRange,
+  type AdminProjectSourceFilter,
+} from "@/lib/admin-projects";
+
+const ADMIN_PROJECT_LIST_COLUMNS =
+  "project_id, title, slug, category, location, year, cover_image_url, is_featured, behance_id, behance_url, created_at";
+const ADMIN_PROJECT_LIST_COLUMNS_LEGACY =
+  "project_id, title, slug, category, location, year, cover_image_url, is_featured, created_at";
 
 export function useAdminData(activeTab: string) {
   const supabase = createClient();
@@ -37,17 +47,17 @@ export function useAdminData(activeTab: string) {
       activeTab === "analytics",
   });
 
-  const projects = useQuery({
-    queryKey: queryKeys.admin.projects,
+  const projectsCount = useQuery({
+    queryKey: queryKeys.admin.projectsCount,
     queryFn: async () => {
-      const { data } = await supabase
+      const { count, error } = await supabase
         .from("projects")
-        .select("*")
-        .order("created_at", { ascending: false });
-      return data || [];
+        .select("project_id", { count: "exact", head: true });
+      if (error) throw error;
+      return count ?? 0;
     },
     staleTime: 2 * 60 * 1000,
-    enabled: activeTab === "projects" || activeTab === "overview",
+    enabled: activeTab === "overview",
   });
 
   const messages = useQuery({
@@ -244,7 +254,7 @@ export function useAdminData(activeTab: string) {
   const allQueries = [
     profiles,
     courses,
-    projects,
+    projectsCount,
     messages,
     submissionsData,
     enrollments,
@@ -266,7 +276,7 @@ export function useAdminData(activeTab: string) {
   return {
     profiles: profiles.data ?? [],
     courses: courses.data ?? [],
-    projects: projects.data ?? [],
+    projectsCount: projectsCount.data ?? 0,
     messages: messages.data ?? [],
     submissions: submissionsData.data ?? [],
     enrollments: enrollments.data ?? [],
@@ -287,4 +297,101 @@ export function useAdminData(activeTab: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.testimonials.all });
     },
   };
+}
+
+export interface UseAdminProjectsPageParams {
+  enabled: boolean;
+  page: number;
+  pageSize: number;
+  search: string;
+  category: string;
+  source: AdminProjectSourceFilter;
+}
+
+export function useAdminProjectsPage({
+  enabled,
+  page,
+  pageSize,
+  search,
+  category,
+  source,
+}: UseAdminProjectsPageParams) {
+  const supabase = createClient();
+  const { from, to, safePage, safePageSize } = calculatePaginationRange(
+    page,
+    pageSize,
+  );
+  const trimmedSearch = search.trim();
+
+  return useQuery({
+    queryKey: queryKeys.admin.projectsPage({
+      page: safePage,
+      pageSize: safePageSize,
+      search: trimmedSearch,
+      category,
+      source,
+    }),
+    queryFn: async () => {
+      const runQuery = async (
+        columns: string,
+        includeSourceFilter: boolean,
+      ) => {
+        let query = supabase
+          .from("projects")
+          .select(columns, { count: "exact" });
+
+        if (category && category !== "All") {
+          query = query.ilike("category", category);
+        }
+
+        if (includeSourceFilter && source === "behance") {
+          query = query.not("behance_id", "is", null);
+        } else if (includeSourceFilter && source === "manual") {
+          query = query.is("behance_id", null);
+        }
+
+        const searchOr = buildProjectsSearchFilter(trimmedSearch);
+        if (searchOr) {
+          query = query.or(searchOr);
+        }
+
+        return query
+          .order("created_at", { ascending: false })
+          .range(from, to);
+      };
+
+      const { data, count, error } = await runQuery(
+        ADMIN_PROJECT_LIST_COLUMNS,
+        true,
+      );
+
+      if (error) {
+        const msg = error.message || "";
+        if (
+          error.code === "42703" ||
+          msg.includes("behance_id") ||
+          msg.includes("behance_url")
+        ) {
+          const fallback = await runQuery(
+            ADMIN_PROJECT_LIST_COLUMNS_LEGACY,
+            false,
+          );
+          if (fallback.error) throw fallback.error;
+          return {
+            items: (fallback.data ?? []) as any[],
+            totalCount: fallback.count ?? 0,
+          };
+        }
+        throw error;
+      }
+
+      return {
+        items: (data ?? []) as any[],
+        totalCount: count ?? 0,
+      };
+    },
+    staleTime: 2 * 60 * 1000,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }
