@@ -42,6 +42,14 @@ export const queryKeys = {
     profiles: ["admin", "profiles"] as const,
     courses: ["admin", "courses"] as const,
     projects: ["admin", "projects"] as const,
+    projectsCount: ["admin", "projects", "count"] as const,
+    projectsPage: (params: {
+      page: number;
+      pageSize: number;
+      search: string;
+      category: string;
+      source: string;
+    }) => ["admin", "projects", "page", params] as const,
     messages: ["admin", "messages"] as const,
     submissions: ["admin", "submissions"] as const,
     enrollments: ["admin", "enrollments"] as const,
