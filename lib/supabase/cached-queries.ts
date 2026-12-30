@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache"
 import { createClient } from "@supabase/supabase-js"
 import { db } from "./db"
+import { Course } from "@/lib/courses-data"
 import { Project } from "@/lib/projects-data"
 import { Testimonial } from "@/lib/testimonials-data"
 
@@ -38,5 +39,20 @@ export const getCachedTestimonials = unstable_cache(
   {
     revalidate: 3600, // Cache for 1 hour
     tags: ["testimonials"]
+  }
+)
+
+/**
+ * Fetches published courses with caching.
+ * Revalidates every 1 hour (3600 seconds).
+ */
+export const getCachedCourses = unstable_cache(
+  async (): Promise<Course[]> => {
+    return db.getCourses(staticClient)
+  },
+  ["courses"],
+  {
+    revalidate: 3600, // Cache for 1 hour
+    tags: ["courses"]
   }
 )

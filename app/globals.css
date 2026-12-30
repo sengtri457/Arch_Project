@@ -117,6 +117,12 @@
     overflow-x: hidden;
   }
 
+  /* overflow-x: hidden turns body into a scroll container, which breaks position: sticky.
+     Pages that need sticky panels opt in with data-sticky-layout. */
+  body:has([data-sticky-layout]) {
+    overflow-x: clip;
+  }
+
   /* Smooth scrolling for anchor links */
   html {
     scroll-behavior: smooth;

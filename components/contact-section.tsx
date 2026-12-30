@@ -5,6 +5,7 @@ import type React from "react"
 import { useState } from "react"
 import { Mail, Phone, MapPin, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Reveal } from "@/components/reveal"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { FaInstagram, FaLinkedin, FaTiktok, FaFacebook, FaYoutube, FaBehance, FaWeixin, FaTelegram, FaPinterest, FaGlobe, FaWhatsapp } from "react-icons/fa"
@@ -95,16 +96,16 @@ export function ContactSection() {
     <section id="contact" className="py-24 bg-background" suppressHydrationWarning>
       <div className="container mx-auto px-6" suppressHydrationWarning>
         {/* Section Header */}
-        <div className="text-center mb-16">
+        <Reveal className="text-center mb-16">
           <h2 className="text-5xl md:text-6xl font-bold text-foreground mb-4">Let's Work Together</h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
             Ready to bring your architectural vision to life? Get in touch and let's discuss your project.
           </p>
-        </div>
+        </Reveal>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 max-w-6xl mx-auto">
           {/* Contact Form */}
-          <div>
+          <Reveal from="left">
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
                 <label htmlFor="name" className="block text-sm font-medium text-foreground mb-2">
@@ -189,10 +190,10 @@ export function ContactSection() {
                 {isSubmitting ? "Sending..." : "Send Message"}
               </Button>
             </form>
-          </div>
+          </Reveal>
 
           {/* Contact Info */}
-          <div className="space-y-8">
+          <Reveal from="right" delay={0.1} className="space-y-8">
             <div>
               <h3 className="text-2xl font-bold text-foreground mb-6">Get in Touch</h3>
               <p className="text-muted-foreground leading-relaxed mb-8">
@@ -355,7 +356,7 @@ export function ContactSection() {
                 </a>
               </div>
             </div>
-          </div>
+          </Reveal>
         </div>
       </div>
     </section>

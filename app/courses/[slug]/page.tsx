@@ -1,7 +1,7 @@
-export const dynamic = "force-dynamic"
-
 import type { Metadata } from "next"
 import Link from "next/link"
+import { cache } from "react"
+import { unstable_cache } from "next/cache"
 import { notFound } from "next/navigation"
 import { createClient } from "@supabase/supabase-js"
 import { Navigation } from "@/components/navigation"
@@ -9,7 +9,9 @@ import { Footer } from "@/components/footer"
 import { CourseEnrollCta } from "@/components/course-enroll-cta"
 import { VideoIntroductionPlayer } from "@/components/video-introduction-player"
 import { getMediaUrl } from "@/lib/utils"
-import { Lock, PlayCircle, Clock, BarChart3, User, Award, CheckCircle2 } from "lucide-react"
+import { CourseSectionNav } from "@/components/course-section-nav"
+import { SyllabusTimeline } from "@/components/syllabus-timeline"
+import { Award, CheckCircle2, ChevronRight } from "lucide-react"
 import { courses as mockCourses, d5Modules, getLessonCoverImage, CourseModule } from "@/lib/courses-data"
 import { generateCourseSchema, generateBreadcrumbSchema, JsonLd, getSiteUrl } from "@/lib/seo"
 
@@ -17,23 +19,69 @@ interface PageProps {
   params: Promise<{ slug: string }>
 }
 
+const QUERY_TIMEOUT_MS = 4000
+
 function anonClient() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      // The built-in retries wait 1s + 2s + 4s, which blocks the page for 7 seconds
+      // when Supabase is unreachable. retryOnce() below retries without the long wait.
+      db: { retry: false }
+    }
   )
 }
 
-async function getCourse(slug: string) {
+async function retryOnce<T>(query: () => Promise<T>): Promise<T> {
   try {
-    const { data } = await anonClient()
-      .from("courses")
-      .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url")
-      .eq("slug", slug)
-      .eq("is_published", true)
-      .maybeSingle()
+    return await query()
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    return query()
+  }
+}
+
+// These throw on failure, so the cache only ever stores real database answers.
+const fetchCourseRow = unstable_cache(
+  (slug: string) =>
+    retryOnce(async () => {
+      const { data, error } = await anonClient()
+        .from("courses")
+        .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url")
+        .eq("slug", slug)
+        .eq("is_published", true)
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      return data
+    }),
+  ["course-detail"],
+  { revalidate: 60, tags: ["courses"] }
+)
+
+const fetchModuleRows = unstable_cache(
+  (slug: string) =>
+    retryOnce(async () => {
+      const { data, error } = await anonClient()
+        .rpc("get_course_modules", { p_slug: slug })
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
+      if (error) throw new Error(error.message)
+      return data
+    }),
+  ["course-detail-modules"],
+  { revalidate: 60, tags: ["courses"] }
+)
+
+// cache() shares one lookup between generateMetadata and the page
+const getCourse = cache(async (slug: string) => {
+  try {
+    const data = await fetchCourseRow(slug)
     if (data) return data
-  } catch {}
+  } catch (err) {
+    console.warn(`Failed to load course ${slug}, using fallback data:`, err)
+  }
 
   const fallback = mockCourses.find((c) => c.id === slug)
   if (fallback) {
@@ -55,11 +103,11 @@ async function getCourse(slug: string) {
     }
   }
   return null
-}
+})
 
 async function getModules(slug: string): Promise<CourseModule[]> {
   try {
-    const { data } = await anonClient().rpc("get_course_modules", { p_slug: slug })
+    const data = await fetchModuleRows(slug)
     if (Array.isArray(data) && data.length > 0) {
       return data.map((m: any) => ({
         module_id: m.module_id,
@@ -82,7 +130,9 @@ async function getModules(slug: string): Promise<CourseModule[]> {
         })
       }))
     }
-  } catch {}
+  } catch (err) {
+    console.warn(`Failed to load modules for ${slug}, using fallback data:`, err)
+  }
 
   if (slug === "d5-masterclass" || slug.includes("d5") || slug === "d4a1b756-12d4-4047-93bd-8b58b94cb146") {
     return d5Modules
@@ -142,13 +192,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 }
 
+function formatDuration(minutes: number) {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return [hours > 0 && `${hours}h`, rest > 0 && `${rest}m`].filter(Boolean).join(" ")
+}
+
 export default async function CourseLandingPage({ params }: PageProps) {
   const { slug } = await params
-  const course = await getCourse(slug)
+  const [course, modules] = await Promise.all([getCourse(slug), getModules(slug)])
 
   if (!course) notFound()
 
-  const modules = await getModules(slug)
   const totalLessons = modules.reduce((sum, m) => sum + (m.lessons?.length || 0), 0)
   const totalMinutes = modules.reduce((sum, m) => sum + (m.duration_minutes || 0), 0)
 
@@ -170,188 +225,163 @@ export default async function CourseLandingPage({ params }: PageProps) {
     { name: course.title, url: `/courses/${slug}` }
   ])
 
+  const timelineItems = modules.map((mod, idx) => ({
+    id: mod.module_id,
+    href: `/courses/${slug}/modules/${mod.module_id}`,
+    label: mod.module_number || `Module ${String(mod.order_index || idx + 1).padStart(2, "0")}`,
+    // The label already shows the number, so "01. Introduction" becomes "Introduction"
+    title: mod.title.replace(/^\s*(module\s*)?\d+\s*[.:]\s*/i, "") || mod.title,
+    description: mod.description,
+    image: getMediaUrl(mod.cover_image || getLessonCoverImage(course.slug || slug, null, idx)),
+    durationMinutes: mod.duration_minutes || 0,
+    lessonCount: mod.lessons?.length || 0,
+    isPreview: Boolean(mod.is_preview)
+  }))
+
+  const lessonCount = totalLessons || course.lessons || 0
+  const facts = [
+    { label: "Level", value: course.difficulty || "Intermediate" },
+    { label: "Duration", value: course.duration || formatDuration(totalMinutes) || "Self-paced" },
+    { label: "Lessons", value: String(lessonCount) },
+    { label: "Instructor", value: course.instructor || "Archtipsbox Team" }
+  ]
+
+  const sections = [
+    { id: "syllabus", label: "Syllabus" },
+    { id: "about", label: "About the course" },
+    ...(features.length > 0 ? [{ id: "learn", label: "What you'll learn" }] : []),
+    { id: "included", label: "What's included" }
+  ]
+
   return (
-    <main className="min-h-screen flex flex-col" style={{ backgroundColor: "#060010" }}>
+    <main data-sticky-layout className="min-h-screen bg-background">
       <JsonLd data={courseSchema} />
       <JsonLd data={breadcrumbSchema} />
       <Navigation />
 
-      <div className="flex-grow container mx-auto px-6 py-24 md:py-32 max-w-7xl">
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-10">
-          <div className="lg:col-span-3 space-y-8">
+      <div className="pt-16 sm:pt-20 md:pt-24 lg:grid lg:grid-cols-[320px_minmax(0,1fr)]">
+        {/* Side panel: course name, sections, price */}
+        <aside className="border-b border-white/10 lg:border-b-0 lg:border-r">
+          <div className="flex flex-col gap-8 px-6 py-10 lg:sticky lg:top-24 lg:min-h-[calc(100vh-6rem)] lg:px-8">
             <div>
               {course.category && (
-                <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold border border-[#9ACD32]/30 bg-[#9ACD32]/10 text-[#9ACD32] mb-4">
-                  {course.category}
-                </span>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">{course.category}</p>
               )}
-              <h1 className="text-4xl md:text-5xl font-bold text-white">{course.title}</h1>
-              {course.description && (
-                <p className="text-zinc-400 mt-4 leading-relaxed whitespace-pre-line">{course.description}</p>
-              )}
+              <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight text-white">{course.title}</h1>
+              <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4">
+                {facts.map(({ label, value }) => (
+                  <div key={label}>
+                    <dt className="text-xs text-zinc-400">{label}</dt>
+                    <dd className="mt-0.5 text-sm font-medium text-white">{value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { icon: BarChart3, label: course.difficulty || "Intermediate" },
-                { icon: Clock, label: course.duration || `${totalMinutes} min` },
-                { icon: PlayCircle, label: `${totalLessons || (course as any).lessons || 0} lessons` },
-                { icon: User, label: course.instructor || "Archtipsbox Team" }
-              ].map(({ icon: Icon, label }) => (
-                <div key={label} className="bg-zinc-900/40 border border-zinc-800/60 rounded-xl p-3.5 flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 shrink-0" style={{ color: "#9ACD32" }} />
-                  <span className="text-xs font-medium text-zinc-300 truncate">{label}</span>
-                </div>
-              ))}
+            <div className="hidden lg:block">
+              <CourseSectionNav sections={sections} />
             </div>
 
-            {course && (course as any).introduction_url && (
-              <section className="bg-zinc-900/30 border border-zinc-800/60 rounded-2xl p-6 space-y-4">
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <PlayCircle className="w-5 h-5 animate-pulse" style={{ color: "#9ACD32" }} />
-                  Watch Video Introduction
-                </h2>
-                <div className="aspect-video w-full rounded-xl overflow-hidden border border-zinc-800 bg-black relative">
-                  <VideoIntroductionPlayer 
-                    introductionUrl={getMediaUrl((course as any).introduction_url)}
-                    thumbnailUrl={course.thumbnail_url ? getMediaUrl(course.thumbnail_url) : undefined}
-                    title={course.title}
-                  />
-                </div>
-              </section>
-            )}
+            <div className="border-t border-white/10 pt-6 lg:mt-auto">
+              <p className="mb-4 flex items-baseline gap-2">
+                <span className="text-3xl font-bold text-white">${Number(course.price ?? 49.99).toFixed(2)}</span>
+                <span className="text-xs text-zinc-400">one-time purchase</span>
+              </p>
+              <CourseEnrollCta courseId={course.course_id} slug={course.slug} />
+            </div>
+          </div>
+        </aside>
 
-            {features.length > 0 && (
-              <section>
-                <h2 className="text-xl font-bold text-white mb-4">What you&apos;ll learn</h2>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {features.map((feature: string, idx: number) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-sm text-zinc-300">
-                      <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" style={{ color: "#9ACD32" }} />
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+        <div className="min-w-0">
+          <section id="syllabus" aria-labelledby="syllabus-heading" className="relative scroll-mt-24 px-6 py-10 lg:px-10">
+            {/* Large background word that stays in view while the modules scroll past */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-40 top-40 select-none">
+              <p className="sticky top-[42vh] overflow-hidden text-center text-[clamp(3.5rem,12vw,13rem)] font-bold uppercase leading-none tracking-tight text-white/[0.06]">
+                Syllabus
+              </p>
+            </div>
 
-            <section>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-bold text-white">Course Modules</h2>
-                <span className="text-xs text-zinc-400 font-mono">
-                  {modules.length} Modules &bull; {totalLessons} Lessons &bull; {totalMinutes}m Total
-                </span>
-              </div>
-              {modules.length === 0 ? (
-                <p className="text-sm text-zinc-500 italic">The course modules will be published soon.</p>
+            <div className="relative">
+              <nav aria-label="Breadcrumb">
+                <ol className="flex flex-wrap items-center gap-2 text-xs font-medium text-zinc-400">
+                  <li><Link href="/" className="hover:text-primary">Home</Link></li>
+                  <li aria-hidden="true"><ChevronRight className="size-3" /></li>
+                  <li><Link href="/courses" className="hover:text-primary">Courses</Link></li>
+                  <li aria-hidden="true"><ChevronRight className="size-3" /></li>
+                  <li aria-current="page" className="text-white">{course.title}</li>
+                </ol>
+              </nav>
+
+              <h2 id="syllabus-heading" className="sr-only">Course syllabus</h2>
+
+              {timelineItems.length > 0 ? (
+                <SyllabusTimeline items={timelineItems} />
               ) : (
-                <div className="space-y-4">
-                  {modules.map((mod, idx) => {
-                    const coverUrl = mod.cover_image || (mod as any).cover_image_url || getLessonCoverImage(course.slug || course.title || slug, null, idx)
-                    const moduleNum = mod.module_number || `Module ${String(mod.order_index || idx + 1).padStart(2, '0')}`
-
-                    return (
-                      <div
-                        key={mod.module_id}
-                        className="bg-zinc-900/40 border border-zinc-800/80 hover:border-zinc-700 rounded-2xl p-4 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 group"
-                      >
-                        <div className="flex items-center gap-4 min-w-0 w-full sm:w-auto flex-grow">
-                          {/* 16:9 Module Cover Thumbnail */}
-                          <div className="w-32 sm:w-40 aspect-video rounded-xl overflow-hidden bg-black/50 border border-zinc-800/80 shrink-0 relative">
-                            <img
-                              src={getMediaUrl(coverUrl)}
-                              alt={mod.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
-                            <span className="absolute bottom-1.5 left-2 text-[10px] font-bold font-mono text-zinc-300 drop-shadow">
-                              {mod.duration_minutes || 0}m
-                            </span>
-                          </div>
-
-                          <div className="min-w-0 flex-grow">
-                            <div className="flex items-center gap-2 mb-1.5">
-                              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">
-                                {moduleNum}
-                              </span>
-                              <span className="text-[10px] font-medium text-zinc-400">
-                                {mod.lessons?.length || 0} Lessons
-                              </span>
-                              {mod.is_preview && (
-                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                  Free Preview
-                                </span>
-                              )}
-                            </div>
-                            <h3 className="text-base font-semibold text-white group-hover:text-[#9ACD32] transition-colors">
-                              {mod.title}
-                            </h3>
-                            {mod.description && (
-                              <p className="text-xs text-zinc-400 line-clamp-2 mt-1">
-                                {mod.description}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                          <Link
-                            href={`/courses/${slug}/modules/${mod.module_id}`}
-                            className="text-xs font-semibold px-4 py-2.5 rounded-xl border border-[#9ACD32]/40 bg-[#9ACD32]/10 text-[#9ACD32] hover:bg-[#9ACD32]/20 transition-all flex items-center gap-1.5 shadow-sm"
-                          >
-                            <span>Explore Module</span>
-                            <PlayCircle className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    )
-                  })}
+                <div className="flex min-h-[50vh] items-center justify-center text-center">
+                  <div>
+                    <p className="text-xl font-semibold text-white">The syllabus is on its way</p>
+                    <p className="mt-2 text-sm text-zinc-400">We will publish the modules for this course soon.</p>
+                  </div>
                 </div>
               )}
-            </section>
+            </div>
+          </section>
 
-            <section className="bg-zinc-900/30 border border-zinc-800/60 rounded-2xl p-6 flex items-start gap-4">
-              <Award className="w-6 h-6 shrink-0" style={{ color: "#9ACD32" }} />
+          <section id="about" className="scroll-mt-24 border-t border-white/10 px-6 py-16 lg:px-10">
+            <h2 className="text-3xl font-bold tracking-tight text-white">About the course</h2>
+            {course.description && (
+              <p className="mt-4 max-w-2xl whitespace-pre-line text-base leading-relaxed text-zinc-300">{course.description}</p>
+            )}
+            {course.introduction_url && (
+              <div className="relative mt-8 aspect-video w-full max-w-3xl overflow-hidden bg-black">
+                <VideoIntroductionPlayer
+                  introductionUrl={getMediaUrl(course.introduction_url)}
+                  thumbnailUrl={course.thumbnail_url ? getMediaUrl(course.thumbnail_url) : undefined}
+                  title={course.title}
+                />
+              </div>
+            )}
+          </section>
+
+          {features.length > 0 && (
+            <section id="learn" className="scroll-mt-24 border-t border-white/10 px-6 py-16 lg:px-10">
+              <h2 className="text-3xl font-bold tracking-tight text-white">What you&apos;ll learn</h2>
+              <ul className="mt-6 grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
+                {features.map((feature: string) => (
+                  <li key={feature} className="flex items-start gap-3 text-base text-zinc-300">
+                    <CheckCircle2 className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section id="included" className="scroll-mt-24 border-t border-white/10 px-6 py-16 lg:px-10">
+            <h2 className="text-3xl font-bold tracking-tight text-white">What&apos;s included</h2>
+            <ul className="mt-6 grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
+              {[
+                "Lifetime access to all lessons",
+                "Instructor-graded exercises",
+                "Verifiable completion certificate",
+                "Secure HD streaming with Bunny CDN"
+              ].map((perk) => (
+                <li key={perk} className="flex items-start gap-3 text-base text-zinc-300">
+                  <CheckCircle2 className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  {perk}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-10 flex max-w-3xl items-start gap-4 border-l-2 border-primary pl-5">
+              <Award className="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" />
               <div>
-                <h3 className="text-sm font-bold text-white">Earn a certificate</h3>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <h3 className="text-base font-semibold text-white">Earn a certificate</h3>
+                <p className="mt-1 text-sm leading-relaxed text-zinc-400">
                   Complete every lesson in this masterclass to receive a verifiable Archtipsbox certificate with a unique serial number.
                 </p>
               </div>
-            </section>
-          </div>
-
-          <aside className="lg:col-span-2">
-            <div className="sticky top-28 bg-zinc-900/40 border border-zinc-800/60 rounded-2xl overflow-hidden">
-              <div className="aspect-video w-full bg-black">
-                {course.thumbnail_url ? (
-                  <img src={getMediaUrl(course.thumbnail_url)} alt={course.title} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full bg-zinc-950" />
-                )}
-              </div>
-              <div className="p-6 space-y-5">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-4xl font-bold text-white">${Number(course.price ?? 49.99).toFixed(2)}</span>
-                  <span className="text-xs text-zinc-500">one-time purchase</span>
-                </div>
-                <CourseEnrollCta courseId={course.course_id} slug={course.slug} />
-                <ul className="space-y-2 pt-4 border-t border-zinc-800/60">
-                  {[
-                    "Lifetime access to all lessons",
-                    "Instructor-graded exercises",
-                    "Verifiable completion certificate",
-                    "Secure HD streaming with Bunny CDN"
-                  ].map((perk) => (
-                    <li key={perk} className="flex items-center gap-2.5 text-xs text-zinc-400">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: "#9ACD32" }} />
-                      {perk}
-                    </li>
-                  ))}
-                </ul>
-              </div>
             </div>
-          </aside>
+          </section>
         </div>
       </div>
 
