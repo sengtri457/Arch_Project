@@ -814,10 +814,14 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
         
         {/* Course Directory Breadcrumb */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Link href="/dashboard" className="text-zinc-400 hover:text-white text-sm flex items-center gap-1.5 transition-colors">
               <ArrowLeft className="w-4 h-4" />
               Dashboard
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-zinc-600" />
+            <Link href={`/courses/${slug}/modules`} className="text-zinc-400 hover:text-white text-sm transition-colors">
+              Learning Path
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-600" />
             <span className="text-sm font-semibold text-primary" style={{ color: '#9ACD32' }}>{course?.title}</span>

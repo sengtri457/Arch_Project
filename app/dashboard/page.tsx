@@ -278,9 +278,16 @@ export default function StudentDashboard() {
               >
                 {enrolledCourses.map((course) => {
                   const courseId = course.course_id || course.id
+                  const courseSlug = course.slug || course.id
                   const percent = progressData?.courseProgress[courseId] ?? 0
                   const labs = progressData?.labProgress[courseId]
                   const lockedByPrereq = prerequisiteLocks[courseId]
+                  const enrolledSlugSet = new Set(enrolledCourses.map((c) => c.slug || c.id))
+                  const prereqHref = lockedByPrereq
+                    ? enrolledSlugSet.has(lockedByPrereq.slug)
+                      ? `/courses/${lockedByPrereq.slug}/modules`
+                      : `/courses/${lockedByPrereq.slug}`
+                    : ""
                   return (
                     <motion.div
                       key={course.id}
@@ -326,7 +333,7 @@ export default function StudentDashboard() {
                           {lockedByPrereq && (
                             <div className="mt-2">
                               <Link
-                                href={`/courses/${lockedByPrereq.slug}`}
+                                href={prereqHref}
                                 className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition-colors"
                               >
                                 <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -340,24 +347,32 @@ export default function StudentDashboard() {
                       <div className="flex-shrink-0 w-full md:w-auto text-right flex flex-col gap-2">
                         {lockedByPrereq ? (
                           <>
-                            <Link href={`/courses/${lockedByPrereq.slug}`}>
-                              <Button className="w-full md:w-auto bg-amber-400 text-black hover:bg-amber-300 text-xs font-semibold rounded-lg px-5 py-5 cursor-pointer">
+                            <Link href={prereqHref}>
+                              <Button className="w-full md:w-auto min-h-[44px] bg-amber-400 text-black hover:bg-amber-300 text-xs font-semibold rounded-lg px-5 py-5 cursor-pointer">
                                 Complete Prerequisite
                               </Button>
                             </Link>
                             <Link
-                              href={`/courses/${course.id}`}
+                              href={`/courses/${courseSlug}`}
                               className="text-[11px] text-zinc-400 hover:text-white underline text-center md:text-right"
                             >
                               Course Info
                             </Link>
                           </>
                         ) : (
-                          <Link href={`/courses/${course.id}`}>
-                            <Button className="w-full md:w-auto bg-primary text-primary-foreground hover:bg-primary/95 text-sm font-semibold rounded-lg px-6 py-5 cursor-pointer" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
-                              Resume
-                            </Button>
-                          </Link>
+                          <>
+                            <Link href={`/courses/${courseSlug}/modules`}>
+                              <Button className="w-full md:w-auto min-h-[44px] bg-primary text-primary-foreground hover:bg-primary/95 text-sm font-semibold rounded-lg px-6 py-5 cursor-pointer" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
+                                {percent > 0 ? "Continue Path" : "Start Path"}
+                              </Button>
+                            </Link>
+                            <Link
+                              href={`/courses/${courseSlug}`}
+                              className="text-[11px] text-zinc-400 hover:text-white underline text-center md:text-right"
+                            >
+                              Course Info
+                            </Link>
+                          </>
                         )}
                       </div>
                     </motion.div>

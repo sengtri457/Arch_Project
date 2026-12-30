@@ -254,10 +254,10 @@ function CoursesContent() {
                       <div className="pt-5">
                         {unlocked ? (
                           <Link
-                            href={`/courses/${courseTargetSlug}`}
-                            className="w-full inline-flex items-center justify-center px-5 py-3 text-white font-bold rounded-xl transition-all group bg-[#2e7d32] hover:bg-[#1b5e20] text-xs sm:text-sm"
+                            href={`/courses/${courseTargetSlug}/modules`}
+                            className="w-full min-h-[44px] inline-flex items-center justify-center px-5 py-3 text-white font-bold rounded-xl transition-all group bg-[#2e7d32] hover:bg-[#1b5e20] text-xs sm:text-sm cursor-pointer"
                           >
-                            Resume Classroom
+                            Open Learning Path
                             <ArrowRight className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" />
                           </Link>
                         ) : isPending(course) ? (

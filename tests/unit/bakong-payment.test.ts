@@ -585,6 +585,7 @@ describe('Bakong KHQR Verification & Option A Fulfillment', () => {
       expect(res.success).toBe(true)
       expect(res.alreadyCompleted).toBe(false)
       expect(res.courseSlug).toBe('d5-masterclass')
+      expect(res.redirectUrl).toBe('https://www.archtipsbox.com/courses/d5-masterclass/modules')
       expect(calls.txInserts[0]).toMatchObject({
         payment_status: 'completed',
         payment_method: 'bakong_khqr',

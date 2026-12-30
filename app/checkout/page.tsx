@@ -140,7 +140,7 @@ function CheckoutContent() {
         setKhqrStatus("completed");
         setTimeout(() => {
           if (resData.courseSlug) {
-            router.push(`/courses/${resData.courseSlug}`);
+            router.push(`/courses/${resData.courseSlug}/modules`);
           } else {
             router.push("/dashboard");
           }
@@ -260,7 +260,7 @@ function CheckoutContent() {
                   const targetSlug = statusJson.courseSlug || parsed.courseSlug || resolvedCourseSlug;
                   setTimeout(() => {
                     if (targetSlug) {
-                      router.push(`/courses/${targetSlug}`);
+                      router.push(`/courses/${targetSlug}/modules`);
                     } else {
                       router.push("/dashboard");
                     }
@@ -433,7 +433,7 @@ function CheckoutContent() {
           const targetSlug = statusData.courseSlug || currentCourseSlug;
           setTimeout(() => {
             if (targetSlug) {
-              router.push(`/courses/${targetSlug}`);
+              router.push(`/courses/${targetSlug}/modules`);
             } else {
               router.push("/dashboard");
             }
@@ -884,15 +884,15 @@ function CheckoutContent() {
               <Link
                 href={
                   checkoutData?.courseSlug
-                    ? `/courses/${checkoutData.courseSlug}`
+                    ? `/courses/${checkoutData.courseSlug}/modules`
                     : "/dashboard"
                 }
               >
                 <Button
-                  className="w-full bg-primary text-black font-semibold mt-1"
+                  className="w-full min-h-[44px] bg-primary text-black font-semibold mt-1 cursor-pointer"
                   style={{ backgroundColor: "#9ACD32", color: "#000" }}
                 >
-                  Go to Classroom Now
+                  Open Learning Path
                 </Button>
               </Link>
             </div>

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   buildDailyAndStageQuests,
@@ -394,5 +396,31 @@ describe("buildDailyAndStageQuests", () => {
     expect(quests[2].title).toBe("Clear course stages")
     expect(quests[2].unitLabel).toBe("1 / 2")
     expect(quests[2].progressPct).toBe(50)
+  })
+})
+
+describe("Learning Path student UX navigation flow", () => {
+  const readSource = (relativePath: string) =>
+    readFileSync(resolve(process.cwd(), relativePath), "utf8")
+
+  it("routes enrolled entry points directly to /courses/<slug>/modules", () => {
+    const dashboard = readSource("app/dashboard/page.tsx")
+    const catalog = readSource("app/courses/page.tsx")
+    const enrollCta = readSource("components/course-enroll-cta.tsx")
+    const moduleClassroom = readSource("app/courses/[slug]/modules/[moduleId]/page.tsx")
+    const lessonClassroom = readSource("app/courses/[slug]/[lessonId]/page.tsx")
+    const checkoutPage = readSource("app/checkout/page.tsx")
+
+    expect(dashboard).toContain("/courses/${courseSlug}/modules")
+    expect(dashboard).toContain("Continue Path")
+    expect(dashboard).toContain("Start Path")
+    expect(catalog).toContain("/courses/${courseTargetSlug}/modules")
+    expect(catalog).toContain("Open Learning Path")
+    expect(enrollCta).toContain("/courses/${slug}/modules")
+    expect(enrollCta).toContain("Open Learning Path")
+    expect(moduleClassroom).toContain("Learning Path")
+    expect(lessonClassroom).toContain("/courses/${slug}/modules")
+    expect(checkoutPage).toContain("/courses/${targetSlug}/modules")
+    expect(checkoutPage).toContain("/courses/${resData.courseSlug}/modules")
   })
 })
