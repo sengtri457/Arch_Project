@@ -119,7 +119,7 @@ export async function GET(request: Request) {
           status: 'completed',
           billNumber,
           courseSlug,
-          redirectUrl: courseSlug ? `${canonicalOrigin}/courses/${courseSlug}` : `${canonicalOrigin}/dashboard`,
+          redirectUrl: courseSlug ? `${canonicalOrigin}/courses/${courseSlug}/modules` : `${canonicalOrigin}/dashboard`,
         })
       }
     }
@@ -157,7 +157,7 @@ export async function GET(request: Request) {
           status: 'completed',
           billNumber,
           courseSlug,
-          redirectUrl: courseSlug ? `${canonicalOrigin}/courses/${courseSlug}` : `${canonicalOrigin}/dashboard`,
+          redirectUrl: courseSlug ? `${canonicalOrigin}/courses/${courseSlug}/modules` : `${canonicalOrigin}/dashboard`,
         })
       }
 

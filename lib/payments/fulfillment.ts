@@ -74,7 +74,7 @@ async function resolveFulfillmentDestination(
     if (course) {
       courseSlug = course.slug || ''
       itemName = course.title || 'Course enrollment'
-      redirectUrl = courseSlug ? `${siteOrigin}/courses/${courseSlug}` : redirectUrl
+      redirectUrl = courseSlug ? `${siteOrigin}/courses/${courseSlug}/modules` : redirectUrl
     }
   } else if (params.planId) {
     const { data: plan } = await supabaseAdmin
