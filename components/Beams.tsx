@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import * as THREE from "three";
+import { useInView } from "framer-motion";
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
@@ -97,11 +98,19 @@ interface CanvasWrapperProps {
   children: React.ReactNode;
 }
 
-const CanvasWrapper = ({ children }: CanvasWrapperProps) => (
-  <Canvas dpr={[1, 2]} frameloop="always" className="beams-container">
-    {children}
-  </Canvas>
-);
+// Renders only while on screen, so the 3D scene does not slow down the rest of the page
+const CanvasWrapper = ({ children }: CanvasWrapperProps) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const isInView = useInView(containerRef, { margin: "200px" });
+
+  return (
+    <div ref={containerRef} className="beams-container">
+      <Canvas dpr={[1, 2]} frameloop={isInView ? "always" : "never"}>
+        {children}
+      </Canvas>
+    </div>
+  );
+};
 
 const hexToNormalizedRGB = (hex: string): [number, number, number] => {
   const clean = hex.replace("#", "");
