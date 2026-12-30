@@ -10,7 +10,9 @@ import { CourseEnrollCta } from "@/components/course-enroll-cta"
 import { VideoIntroductionPlayer } from "@/components/video-introduction-player"
 import { getMediaUrl } from "@/lib/utils"
 import { CourseSectionNav } from "@/components/course-section-nav"
+import { CourseShowcaseSection } from "@/components/course-showcase-section"
 import { SyllabusTimeline } from "@/components/syllabus-timeline"
+import { parseShowcaseProjects } from "@/lib/courses/showcase"
 import { Award, CheckCircle2, ChevronRight, Lock } from "lucide-react"
 import { courses as mockCourses, d5Modules, getLessonCoverImage, CourseModule } from "@/lib/courses-data"
 import { generateCourseSchema, generateBreadcrumbSchema, JsonLd, getSiteUrl } from "@/lib/seo"
@@ -47,28 +49,67 @@ async function retryOnce<T>(query: () => Promise<T>): Promise<T> {
 const fetchCourseRow = unstable_cache(
   (slug: string) =>
     retryOnce(async () => {
+      const baseColumns =
+        "course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url"
+      const fullColumns = `${baseColumns}, prerequisite_course_id, showcase_projects`
+
       const { data, error } = await anonClient()
         .from("courses")
-        .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url, prerequisite_course_id")
+        .select(fullColumns)
         .eq("slug", slug)
         .eq("is_published", true)
         .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
         .maybeSingle()
 
-      if (error && error.message?.includes("prerequisite_course_id")) {
+      if (
+        error &&
+        (error.message?.includes("prerequisite_course_id") ||
+          error.message?.includes("showcase_projects"))
+      ) {
+        const missingPrereq = error.message.includes("prerequisite_course_id")
+        const missingShowcase = error.message.includes("showcase_projects")
+        const retryCols = [
+          baseColumns,
+          !missingPrereq ? "prerequisite_course_id" : null,
+          !missingShowcase ? "showcase_projects" : null,
+        ]
+          .filter(Boolean)
+          .join(", ")
+
         const fallback = await anonClient()
           .from("courses")
-          .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url")
+          .select(retryCols)
           .eq("slug", slug)
           .eq("is_published", true)
           .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
           .maybeSingle()
+
+        if (fallback.error && retryCols !== baseColumns) {
+          const minimal = await anonClient()
+            .from("courses")
+            .select(baseColumns)
+            .eq("slug", slug)
+            .eq("is_published", true)
+            .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
+            .maybeSingle()
+          if (minimal.error) throw new Error(minimal.error.message)
+          return minimal.data
+            ? { ...(minimal.data as any), prerequisite_course_id: null, showcase_projects: [] }
+            : null
+        }
+
         if (fallback.error) throw new Error(fallback.error.message)
-        return fallback.data ? { ...fallback.data, prerequisite_course_id: null } : null
+        return fallback.data
+          ? {
+              prerequisite_course_id: null,
+              showcase_projects: [],
+              ...(fallback.data as any),
+            }
+          : null
       }
 
       if (error) throw new Error(error.message)
-      return data
+      return data as any
     }),
   ["course-detail"],
   { revalidate: 60, tags: ["courses"] }
@@ -248,6 +289,7 @@ export default async function CourseLandingPage({ params }: PageProps) {
   const totalMinutes = modules.reduce((sum, m) => sum + (m.duration_minutes || 0), 0)
 
   const features = Array.isArray((course as any).features) ? (course as any).features : []
+  const showcaseProjects = parseShowcaseProjects((course as any).showcase_projects)
 
   const courseSchema = generateCourseSchema({
     title: course.title,
@@ -287,6 +329,7 @@ export default async function CourseLandingPage({ params }: PageProps) {
   ]
 
   const sections = [
+    ...(showcaseProjects.length > 0 ? [{ id: "outcomes", label: "What you'll build" }] : []),
     { id: "syllabus", label: "Syllabus" },
     { id: "about", label: "About the course" },
     ...(features.length > 0 ? [{ id: "learn", label: "What you'll learn" }] : []),
@@ -348,6 +391,22 @@ export default async function CourseLandingPage({ params }: PageProps) {
         </aside>
 
         <div className="min-w-0">
+          <div className="px-6 pt-8 lg:px-10">
+            <nav aria-label="Breadcrumb">
+              <ol className="flex flex-wrap items-center gap-2 text-xs font-medium text-zinc-400">
+                <li><Link href="/" className="hover:text-primary">Home</Link></li>
+                <li aria-hidden="true"><ChevronRight className="size-3" /></li>
+                <li><Link href="/courses" className="hover:text-primary">Courses</Link></li>
+                <li aria-hidden="true"><ChevronRight className="size-3" /></li>
+                <li aria-current="page" className="text-white">{course.title}</li>
+              </ol>
+            </nav>
+          </div>
+
+          {showcaseProjects.length > 0 && (
+            <CourseShowcaseSection projects={showcaseProjects} courseTitle={course.title} />
+          )}
+
           <section id="syllabus" aria-labelledby="syllabus-heading" className="relative scroll-mt-24 px-6 py-10 lg:px-10">
             {/* Large background word that stays in view while the modules scroll past */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-40 top-40 select-none">
@@ -357,16 +416,6 @@ export default async function CourseLandingPage({ params }: PageProps) {
             </div>
 
             <div className="relative">
-              <nav aria-label="Breadcrumb">
-                <ol className="flex flex-wrap items-center gap-2 text-xs font-medium text-zinc-400">
-                  <li><Link href="/" className="hover:text-primary">Home</Link></li>
-                  <li aria-hidden="true"><ChevronRight className="size-3" /></li>
-                  <li><Link href="/courses" className="hover:text-primary">Courses</Link></li>
-                  <li aria-hidden="true"><ChevronRight className="size-3" /></li>
-                  <li aria-current="page" className="text-white">{course.title}</li>
-                </ol>
-              </nav>
-
               <h2 id="syllabus-heading" className="sr-only">Course syllabus</h2>
 
               {timelineItems.length > 0 ? (

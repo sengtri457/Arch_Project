@@ -10,6 +10,8 @@ import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
 import { ArrowLeft, Plus, Trash2, Upload, Loader2, Globe } from "lucide-react"
 import { getMediaUrl } from "@/lib/utils"
+import { CourseShowcaseManager } from "@/components/admin/course-showcase-manager"
+import type { CourseShowcaseProject } from "@/lib/courses/showcase"
 import Swal from "sweetalert2"
 
 const MySwal = Swal.mixin({
@@ -49,6 +51,7 @@ export default function NewCoursePage() {
   })
 
   const [features, setFeatures] = useState<string[]>([])
+  const [showcaseProjects, setShowcaseProjects] = useState<CourseShowcaseProject[]>([])
 
   useEffect(() => {
     if (!loading && (!user || profile?.role !== 'admin')) {
@@ -188,7 +191,8 @@ export default function NewCoursePage() {
       features: features.map(f => f.trim()).filter(Boolean),
       introduction_url: courseForm.introductionUrl.trim() || null,
       gumroad_url: courseForm.gumroadUrl.trim() || null,
-      prerequisite_course_id: courseForm.prerequisiteCourseId.trim() || null
+      prerequisite_course_id: courseForm.prerequisiteCourseId.trim() || null,
+      showcase_projects: showcaseProjects
     }
 
     try {
@@ -196,9 +200,15 @@ export default function NewCoursePage() {
         .from('courses')
         .insert(payload)
 
-      if (error && (error.message?.includes('gumroad_url') || error.message?.includes('prerequisite_course_id'))) {
+      if (
+        error &&
+        (error.message?.includes('gumroad_url') ||
+          error.message?.includes('prerequisite_course_id') ||
+          error.message?.includes('showcase_projects'))
+      ) {
         if (error.message.includes('gumroad_url')) delete payload.gumroad_url
         if (error.message.includes('prerequisite_course_id')) delete payload.prerequisite_course_id
+        if (error.message.includes('showcase_projects')) delete payload.showcase_projects
         const retry = await supabase.from('courses').insert(payload)
         if (retry.error) throw retry.error
       } else if (error) {
@@ -602,6 +612,11 @@ export default function NewCoursePage() {
                 </div>
               )}
             </div>
+
+            <CourseShowcaseManager
+              projects={showcaseProjects}
+              onChange={setShowcaseProjects}
+            />
           </div>
 
           <div className="flex gap-3 justify-end pt-4 border-t border-zinc-800">
