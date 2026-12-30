@@ -14,6 +14,11 @@ import Swal from "sweetalert2"
 import { d5Modules } from "@/lib/courses-data"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
 import { ModuleQuizModal } from "@/components/admin/module-quiz-modal"
+import { CourseShowcaseManager } from "@/components/admin/course-showcase-manager"
+import {
+  parseShowcaseProjects,
+  type CourseShowcaseProject,
+} from "@/lib/courses/showcase"
 import { wouldCreatePrerequisiteCycle, type CoursePrerequisiteNode } from "@/lib/gamification/prerequisite"
 
 const MySwal = Swal.mixin({
@@ -56,6 +61,8 @@ export default function EditCoursePage() {
   })
 
   const [features, setFeatures] = useState<string[]>([])
+  const [showcaseProjects, setShowcaseProjects] = useState<CourseShowcaseProject[]>([])
+  const [savingShowcase, setSavingShowcase] = useState(false)
   const [resolvedCourseId, setResolvedCourseId] = useState<string | null>(null)
   const [allCourses, setAllCourses] = useState<Array<CoursePrerequisiteNode & { title: string; slug: string }>>([])
   const [quizModuleIds, setQuizModuleIds] = useState<Set<string>>(new Set())
@@ -543,6 +550,7 @@ export default function EditCoursePage() {
           })
 
           setFeatures(Array.isArray(course.features) ? course.features : [])
+          setShowcaseProjects(parseShowcaseProjects((course as any).showcase_projects))
 
           const loadQuizFlags = async () => {
             try {
@@ -775,6 +783,21 @@ export default function EditCoursePage() {
           const prereqJson = await prereqRes.json().catch(() => ({}))
           if (!String(prereqJson.error || '').includes('prerequisite_course_id')) {
             throw new Error(prereqJson.error || 'Failed to update prerequisite course')
+          }
+        }
+
+        const showcaseRes = await fetch('/api/admin/courses/showcase', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            courseId: effectiveCourseId,
+            showcase_projects: showcaseProjects,
+          }),
+        })
+        if (!showcaseRes.ok) {
+          const showcaseJson = await showcaseRes.json().catch(() => ({}))
+          if (showcaseJson.code !== 'MIGRATION_REQUIRED') {
+            throw new Error(showcaseJson.error || 'Failed to save showcase projects')
           }
         }
       }
@@ -1198,6 +1221,47 @@ export default function EditCoursePage() {
                 </div>
               )}
             </div>
+
+            {/* Showcase Projects ("What You'll Build") */}
+            <CourseShowcaseManager
+              projects={showcaseProjects}
+              onChange={setShowcaseProjects}
+              savingNow={savingShowcase}
+              onSaveNow={async () => {
+                if (!effectiveCourseId) return
+                setSavingShowcase(true)
+                try {
+                  const res = await fetch("/api/admin/courses/showcase", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      courseId: effectiveCourseId,
+                      showcase_projects: showcaseProjects,
+                    }),
+                  })
+                  const json = await res.json().catch(() => ({}))
+                  if (!res.ok) {
+                    throw new Error(json.error || "Failed to save showcase projects")
+                  }
+                  if (Array.isArray(json.showcase_projects)) {
+                    setShowcaseProjects(parseShowcaseProjects(json.showcase_projects))
+                  }
+                  await MySwal.fire({
+                    icon: "success",
+                    title: "Showcase Saved",
+                    text: "Course outcome showcase projects updated.",
+                  })
+                } catch (err: any) {
+                  await MySwal.fire({
+                    icon: "error",
+                    title: "Save Failed",
+                    text: err?.message || "Failed to save showcase projects",
+                  })
+                } finally {
+                  setSavingShowcase(false)
+                }
+              }}
+            />
 
             {/* Course Modules Management Section */}
             <div className="md:col-span-2 border-t border-zinc-800 pt-8 space-y-4">

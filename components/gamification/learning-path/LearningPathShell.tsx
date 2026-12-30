@@ -18,6 +18,7 @@ import {
   buildLearningPathUnits,
 } from "@/lib/gamification/learning-path"
 import type { CourseModule } from "@/lib/courses-data"
+import type { CourseShowcaseProject } from "@/lib/courses/showcase"
 import {
   LearningPathLeftRail,
   LearningPathMobileBottomNav,
@@ -38,6 +39,7 @@ export interface LearningPathCourseSummary {
   difficulty?: string | null
   instructor?: string | null
   price?: number | null
+  showcase_projects?: CourseShowcaseProject[]
 }
 
 export interface LearningPathShellProps {
@@ -225,6 +227,7 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
               void refetchGamification()
             }}
             quests={quests}
+            showcaseProjects={course.showcase_projects}
           />
 
           {progression?.prerequisiteLocked && progression.prerequisiteCourse && !isStaffOrAdmin && (
@@ -291,6 +294,7 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
           void refetchGamification()
         }}
         quests={quests}
+        showcaseProjects={course.showcase_projects}
       />
 
       <LearningPathMobileBottomNav

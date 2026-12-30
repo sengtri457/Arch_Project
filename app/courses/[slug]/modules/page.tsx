@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { createClient } from "@supabase/supabase-js"
 import { LearningPathShell } from "@/components/gamification/learning-path/LearningPathShell"
+import { parseShowcaseProjects } from "@/lib/courses/showcase"
 import { courses as mockCourses, d5Modules, getLessonCoverImage, CourseModule } from "@/lib/courses-data"
 
 interface PageProps {
@@ -18,14 +19,32 @@ function anonClient() {
 }
 
 async function getCourse(slug: string) {
+  const baseColumns =
+    "course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category"
   try {
-    const { data } = await anonClient()
+    const { data, error } = await anonClient()
       .from("courses")
-      .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category")
+      .select(`${baseColumns}, showcase_projects`)
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle()
-    if (data) return data
+
+    if (error && error.message?.includes("showcase_projects")) {
+      const fallbackRow = await anonClient()
+        .from("courses")
+        .select(baseColumns)
+        .eq("slug", slug)
+        .eq("is_published", true)
+        .maybeSingle()
+      if (fallbackRow.data) {
+        return { ...fallbackRow.data, showcase_projects: [] }
+      }
+    } else if (data) {
+      return {
+        ...data,
+        showcase_projects: parseShowcaseProjects((data as any).showcase_projects),
+      }
+    }
   } catch {}
 
   const fallback = mockCourses.find((c) => c.id === slug)
@@ -40,7 +59,8 @@ async function getCourse(slug: string) {
       difficulty: fallback.level,
       duration: fallback.duration,
       instructor: fallback.instructor,
-      category: fallback.category
+      category: fallback.category,
+      showcase_projects: parseShowcaseProjects(fallback.showcase_projects),
     }
   }
   return null
