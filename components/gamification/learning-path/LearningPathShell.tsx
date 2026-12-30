@@ -138,7 +138,9 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
-  const displayName = profile?.full_name || user?.email?.split("@")[0] || "Student"
+  const displayName = isAuthenticated
+    ? profile?.full_name || user?.email?.split("@")[0] || "Student"
+    : "Guest Preview"
 
   return (
     <div id="learning-path-top" className="min-h-screen w-full flex bg-[#060010]">

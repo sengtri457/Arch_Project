@@ -654,9 +654,12 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
       <div className="flex-grow w-full mx-auto px-4 sm:px-6 lg:px-10 py-16 md:py-24 max-w-[1700px] relative z-10">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
           <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm">
-            <Link href="/courses" className="text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors">
+            <Link
+              href={`/courses/${slug}/modules`}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#9ACD32]/40 bg-[#9ACD32]/10 text-[#9ACD32] hover:bg-[#9ACD32] hover:text-[#0A0E04] text-xs font-bold transition-colors cursor-pointer"
+            >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              Courses
+              Learning Path
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-600" aria-hidden="true" />
             <Link href={`/courses/${slug}/modules`} className="text-zinc-400 hover:text-white transition-colors">

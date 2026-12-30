@@ -74,11 +74,11 @@ export function CourseEnrollCta({ courseId, slug }: CourseEnrollCtaProps) {
     return (
       <Link
         href={`/courses/${slug}/modules`}
-        className="w-full flex items-center justify-center gap-2.5 py-4 rounded-xl font-bold text-sm transition-all hover:brightness-110"
+        className="w-full min-h-[44px] flex items-center justify-center gap-2.5 py-4 rounded-xl font-bold text-sm transition-all hover:brightness-110 cursor-pointer"
         style={{ backgroundColor: "#9ACD32", color: "#000" }}
       >
         <Play className="w-4 h-4 fill-current" />
-        Go to Course Modules
+        Open Learning Path
       </Link>
     )
   }

@@ -18,7 +18,7 @@ import type {
 } from "@/lib/gamification/learning-path"
 import { PathNodePopover } from "./PathNodePopover"
 
-const NODE_ROW_HEIGHT = 96
+const NODE_ROW_HEIGHT = 136
 const SVG_HALF_WIDTH = 140
 const SVG_WIDTH = SVG_HALF_WIDTH * 2
 
@@ -90,7 +90,8 @@ function UnitConnectorSvg({ nodes }: { nodes: LearningPathNode[] }) {
     <svg
       aria-hidden="true"
       viewBox={`0 0 ${SVG_WIDTH} ${height}`}
-      className="hidden sm:block pointer-events-none absolute top-[36px] left-1/2 -translate-x-1/2 w-[280px] h-[calc(100%-72px)] overflow-visible"
+      className="hidden sm:block pointer-events-none absolute top-[70px] left-1/2 -translate-x-1/2 w-[280px] overflow-visible"
+      style={{ height: `${height}px` }}
       preserveAspectRatio="none"
     >
       {nodes.slice(0, -1).map((fromNode, idx) => {
@@ -221,7 +222,7 @@ export function LearningPathCanvas({
               </Link>
             </div>
 
-            <div className="relative flex flex-col items-center py-6">
+            <div className="relative flex flex-col items-center py-4">
               <UnitConnectorSvg nodes={unit.nodes} />
 
               <div className="relative z-10 flex flex-col items-center w-full">
@@ -237,7 +238,7 @@ export function LearningPathCanvas({
                     <div
                       key={node.id}
                       id={isCurrent ? "active-path-node" : undefined}
-                      className="relative flex flex-col items-center w-full min-h-[96px] justify-start scroll-mt-28"
+                      className="relative flex flex-col items-center w-full min-h-[136px] pt-9 justify-start scroll-mt-28"
                     >
                       <div
                         className="relative flex flex-col items-center translate-x-[calc(var(--node-offset)*0.68)] sm:translate-x-[var(--node-offset)] transition-transform duration-200 motion-reduce:transition-none"
@@ -246,7 +247,7 @@ export function LearningPathCanvas({
                         {isCurrent && !isOpen && (
                           <div
                             aria-hidden="true"
-                            className="absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090612] border border-[#9ACD32]/70 text-[#9ACD32] text-[10px] font-bold uppercase tracking-widest shadow-lg whitespace-nowrap animate-bounce motion-reduce:animate-none"
+                            className="absolute top-[-34px] left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090612] border border-[#9ACD32]/70 text-[#9ACD32] text-[10px] font-bold uppercase tracking-widest shadow-lg whitespace-nowrap animate-bounce motion-reduce:animate-none"
                           >
                             Start
                             <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#090612] border-r border-b border-[#9ACD32]/70" />
@@ -266,7 +267,7 @@ export function LearningPathCanvas({
                         </button>
 
                         {isCurrent && !isOpen && (
-                          <span className="mt-2.5 max-w-[160px] text-center text-[11px] font-semibold text-zinc-200 leading-tight line-clamp-2">
+                          <span className="mt-2 max-w-[180px] text-center text-[11px] font-semibold text-zinc-200 leading-tight line-clamp-2">
                             {node.title}
                           </span>
                         )}
