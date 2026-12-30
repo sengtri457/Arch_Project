@@ -793,7 +793,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                     lessonTitle={currentLesson?.title || activeModuleOwner?.title}
                   />
 
-                  <div className="border-t border-zinc-850 pt-5 space-y-4">
+                  <div id="module-exercise-section" className="scroll-mt-24 border-t border-zinc-850 pt-5 space-y-4">
                     <div className="flex items-center gap-2">
                       <Send className="w-4 h-4 text-[#9ACD32]" aria-hidden="true" />
                       <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300">
@@ -889,13 +889,15 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                     )}
                   </div>
 
-                  <ChapterQuizCard
-                    key={activeModuleId || "no-module"}
-                    userId={user?.id}
-                    moduleId={activeModuleId}
-                    unlocked={isActiveModuleUnlocked}
-                    onQuizPassed={handleQuizPassed}
-                  />
+                  <div id="module-quiz-section" className="scroll-mt-24">
+                    <ChapterQuizCard
+                      key={activeModuleId || "no-module"}
+                      userId={user?.id}
+                      moduleId={activeModuleId}
+                      unlocked={isActiveModuleUnlocked}
+                      onQuizPassed={handleQuizPassed}
+                    />
+                  </div>
                 </>
               )}
             </div>
