@@ -2,8 +2,9 @@
 
 import * as React from "react"
 import { useState, useEffect } from "react"
-import { Search, ChevronDown, ChevronUp, CheckCircle, CheckCircle2, Circle, Play } from "lucide-react"
+import { Search, ChevronDown, ChevronUp, CheckCircle, CheckCircle2, Circle, Lock, Play } from "lucide-react"
 import { CourseModule, Lesson, getLessonCoverImage } from "@/lib/courses-data"
+import type { ModuleProgressionStatus } from "@/lib/gamification/types"
 import { getMediaUrl } from "@/lib/utils"
 
 interface CourseModulesAccordionSidebarProps {
@@ -14,6 +15,8 @@ interface CourseModulesAccordionSidebarProps {
   progressList?: { lesson_id: string; is_completed?: boolean; watched_seconds?: number }[]
   slug: string
   courseTitle?: string
+  moduleProgression?: ModuleProgressionStatus[]
+  onLockedModuleClick?: (status: ModuleProgressionStatus) => void
 }
 
 export function CourseModulesAccordionSidebar({
@@ -23,7 +26,8 @@ export function CourseModulesAccordionSidebar({
   onSelectLesson,
   progressList = [],
   slug,
-  courseTitle
+  moduleProgression,
+  onLockedModuleClick
 }: CourseModulesAccordionSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
@@ -132,37 +136,62 @@ export function CourseModulesAccordionSidebar({
 
             const completionPercent = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0
             const isFullyCompleted = totalLessons > 0 && completedCount === totalLessons
+            const progStatus = moduleProgression?.find((p) => p.moduleId === mod.module_id)
+            const isModuleLocked = Boolean(progStatus && !progStatus.unlocked)
 
             const moduleNumBadge = String(mod.order_index || idx + 1)
 
             return (
               <div
                 key={modId}
-                className="border border-zinc-850/80 bg-zinc-900/30 rounded-xl overflow-hidden transition-colors"
+                className={`border rounded-xl overflow-hidden transition-colors ${
+                  isModuleLocked
+                    ? "border-zinc-850/60 bg-zinc-950/50 opacity-80"
+                    : "border-zinc-850/80 bg-zinc-900/30"
+                }`}
               >
                 {/* Module Header Button */}
                 <button
                   type="button"
                   onClick={() => toggleModule(modId)}
-                  className="w-full text-left p-3.5 flex items-start justify-between gap-3 hover:bg-zinc-850/40 transition-colors group"
+                  className="w-full text-left p-3.5 flex items-start justify-between gap-3 hover:bg-zinc-850/40 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9ACD32]"
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-grow">
                     {/* Module Index Badge */}
-                    <div className="w-7 h-7 rounded-full bg-zinc-850 border border-zinc-700/60 flex items-center justify-center shrink-0 mt-0.5">
-                      <span className="text-xs font-bold font-mono text-zinc-300">
-                        {moduleNumBadge}
-                      </span>
+                    <div
+                      className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                        isModuleLocked
+                          ? "bg-zinc-900 border-zinc-700 text-zinc-400"
+                          : "bg-zinc-850 border-zinc-700/60 text-zinc-300"
+                      }`}
+                    >
+                      {isModuleLocked ? (
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <span className="text-xs font-bold font-mono">{moduleNumBadge}</span>
+                      )}
                     </div>
 
                     <div className="min-w-0 flex-grow space-y-1.5">
                       {/* Title */}
-                      <h3 className="text-xs font-bold text-white group-hover:text-[#9ACD32] transition-colors leading-snug break-words">
+                      <h3
+                        className={`text-xs font-bold transition-colors leading-snug break-words ${
+                          isModuleLocked
+                            ? "text-zinc-300"
+                            : "text-white group-hover:text-[#9ACD32]"
+                        }`}
+                      >
                         {mod.title}
                       </h3>
 
                       {/* Progress indicator */}
-                      <div className="flex items-center gap-2">
-                        {isFullyCompleted ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {isModuleLocked ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-300 bg-zinc-900 border border-zinc-700 px-2 py-0.5 rounded-full">
+                            <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                            Locked
+                          </span>
+                        ) : isFullyCompleted ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-full">
                             <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                             Completed
@@ -202,6 +231,20 @@ export function CourseModulesAccordionSidebar({
                 {/* Module Body Lessons List */}
                 {isExpanded && (
                   <div className="p-2 pt-0 space-y-2 border-t border-zinc-850/50 bg-black/40">
+                    {isModuleLocked && progStatus && progStatus.missingRequirements.length > 0 && (
+                      <div className="mt-2 p-2.5 rounded-lg bg-zinc-900/80 border border-zinc-800 space-y-1">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                          To unlock this chapter
+                        </p>
+                        <ul className="space-y-1">
+                          {progStatus.missingRequirements.map((req, rIdx) => (
+                            <li key={`${req.type}-${rIdx}`} className="text-[11px] text-zinc-300 leading-snug">
+                              {req.label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {lessons.length === 0 ? (
                       <div className="p-3 text-[11px] text-zinc-500 italic text-center">
                         No lessons in this module yet.
@@ -228,15 +271,30 @@ export function CourseModulesAccordionSidebar({
                           ? `${Math.floor((lesson as any).duration / 60)}m`
                           : "0m"
 
+                        const isLessonLocked = isModuleLocked && !lesson.is_preview
+
                         return (
                           <button
                             key={lesson.lesson_id || lIdx}
                             type="button"
-                            onClick={() => onSelectLesson(lesson, mod)}
-                            className={`w-full text-left p-2.5 rounded-xl border transition-all duration-200 flex items-start gap-3 group relative ${
-                              isSelected
-                                ? "bg-zinc-900 border-[#9ACD32]/80 text-white shadow-md"
-                                : "bg-zinc-950/60 border-zinc-850/60 text-zinc-400 hover:border-zinc-700 hover:text-white hover:bg-zinc-900/50"
+                            onClick={() => {
+                              if (isLessonLocked && progStatus) {
+                                onLockedModuleClick?.(progStatus)
+                                return
+                              }
+                              onSelectLesson(lesson, mod)
+                            }}
+                            title={
+                              isLessonLocked && progStatus?.missingRequirements[0]
+                                ? progStatus.missingRequirements[0].label
+                                : undefined
+                            }
+                            className={`w-full text-left p-2.5 rounded-xl border transition-all duration-200 flex items-start gap-3 group relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32] ${
+                              isLessonLocked
+                                ? "bg-zinc-950/40 border-zinc-850/50 text-zinc-500 cursor-not-allowed"
+                                : isSelected
+                                ? "bg-zinc-900 border-[#9ACD32]/80 text-white shadow-md cursor-pointer"
+                                : "bg-zinc-950/60 border-zinc-850/60 text-zinc-400 hover:border-zinc-700 hover:text-white hover:bg-zinc-900/50 cursor-pointer"
                             }`}
                           >
                             {/* Lesson Thumbnail & Playing Overlay */}
@@ -305,7 +363,9 @@ export function CourseModulesAccordionSidebar({
 
                             {/* Completion Status Icon */}
                             <div className="shrink-0 mt-0.5">
-                              {isCompleted ? (
+                              {isLessonLocked ? (
+                                <Lock className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+                              ) : isCompleted ? (
                                 <CheckCircle className="w-4 h-4 text-[#9ACD32] fill-[#9ACD32]/10" />
                               ) : watchedSecs > 0 ? (
                                 <div className="w-3.5 h-3.5 rounded-full border-2 border-[#9ACD32] border-t-transparent flex items-center justify-center" title={`Watched ${watchedSecs}s`}>

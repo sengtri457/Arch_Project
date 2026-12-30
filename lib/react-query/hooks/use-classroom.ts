@@ -82,11 +82,19 @@ export function useVideoUrl(lessonId: string | undefined, hasAccess: boolean | n
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}))
         console.warn("Video stream request rejected:", errorData.error || res.statusText)
-        if (errorData.code === "DEVICE_LIMIT_EXCEEDED") {
+        if (
+          errorData.code === "DEVICE_LIMIT_EXCEEDED" ||
+          errorData.code === "MODULE_LOCKED" ||
+          errorData.code === "COURSE_PREREQUISITE_LOCKED"
+        ) {
           const err: any = new Error(
-            errorData.error || "Device limit exceeded: You have reached the maximum allowed active devices."
+            errorData.error || "This lesson is currently locked."
           )
-          err.code = "DEVICE_LIMIT_EXCEEDED"
+          err.code = errorData.code
+          err.missingRequirements = errorData.missingRequirements
+          err.prerequisiteCourse = errorData.prerequisiteCourse
+          err.moduleId = errorData.moduleId
+          err.moduleTitle = errorData.moduleTitle
           throw err
         }
         return null
@@ -95,6 +103,12 @@ export function useVideoUrl(lessonId: string | undefined, hasAccess: boolean | n
     },
     enabled: !!lessonId && lessonId !== "start" && Boolean(hasAccess),
     staleTime: 5 * 60 * 1000,
+    retry: (count, err: any) =>
+      err?.code === "DEVICE_LIMIT_EXCEEDED" ||
+      err?.code === "MODULE_LOCKED" ||
+      err?.code === "COURSE_PREREQUISITE_LOCKED"
+        ? false
+        : count < 2,
   })
 }
 
@@ -146,6 +160,7 @@ export function useUpdateProgress() {
       queryClient.invalidateQueries({ queryKey: ["dashboard"] })
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.progressLogs })
       queryClient.invalidateQueries({ queryKey: ["admin", "progressLogs"] })
+      queryClient.invalidateQueries({ queryKey: ["gamification"] })
     },
   })
 }
@@ -159,6 +174,7 @@ export function useSubmitExercise() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.classroom.submission(variables.studentId, variables.exerciseId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.labProgress(variables.studentId, variables.exerciseId) })
+      queryClient.invalidateQueries({ queryKey: ["gamification"] })
     },
   })
 }

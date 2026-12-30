@@ -28,10 +28,15 @@ import {
   ShieldAlert
 } from "lucide-react"
 
-import { useClassroomCourse, useClassroomLessons, useClassroomModules, useClassroomProgress, useClassroomCertificate, useVideoUrl, useClassroomAccess, useLessonExercise, useUpdateProgress, useLessonResources } from "@/lib/react-query/hooks/use-classroom"
+import { useQueryClient } from "@tanstack/react-query"
+import { useClassroomCourse, useClassroomLessons, useClassroomModules, useClassroomProgress, useClassroomCertificate, useVideoUrl, useClassroomAccess, useUpdateProgress, useLessonResources } from "@/lib/react-query/hooks/use-classroom"
+import { useCourseProgression } from "@/lib/react-query/hooks/use-gamification"
 import { LessonComments } from "@/components/lesson-comments"
 import { LessonResourceDrawer } from "@/components/lesson-resource-drawer"
 import { CourseModulesAccordionSidebar } from "@/components/course-modules-accordion-sidebar"
+import { ChapterQuizCard } from "@/components/gamification/ChapterQuizCard"
+import { UnlockCelebrationBanner } from "@/components/gamification/UnlockCelebrationBanner"
+import type { MissingRequirement, ModuleProgressionStatus, QuizSubmitResult } from "@/lib/gamification/types"
 import { d5Modules, getLessonCoverImage, resolveLessonId, resolveCourseUuid } from "@/lib/courses-data"
 import { TELEGRAM_URL } from "@/lib/seo"
 import { getMediaUrl } from "@/lib/utils"
@@ -83,6 +88,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
   const { slug, lessonId } = use(params)
   const { user, profile, loading } = useAuth()
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   const { data: course } = useClassroomCourse(slug)
   const courseId = course?.course_id || resolveCourseUuid(slug)
@@ -93,6 +99,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
   const { data: hasAccessRaw, isLoading: loadingAccess } = useClassroomAccess(user?.id, courseId)
   const hasAccess = hasAccessRaw ?? null
   const { data: existingCert } = useClassroomCertificate(user?.id, courseId)
+  const { data: progression } = useCourseProgression(user?.id, courseId, Boolean(hasAccess))
 
   // Fallback to modules lessons or rawLessons
   const moduleLessons = (modulesList.length > 0 ? modulesList : d5Modules).flatMap((m: any) => (m.lessons || []).map((l: any) => ({
@@ -137,6 +144,31 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
     ? (currentLesson.lesson_id || currentLesson.id) 
     : (resolvedParamLessonId !== "start" ? resolvedParamLessonId : undefined)
   const activeLessonId = rawActiveLessonId && /^[0-9a-f-]{36}$/i.test(rawActiveLessonId) ? rawActiveLessonId : undefined
+
+  const effectiveModulesList = modulesList.length > 0 ? modulesList : d5Modules
+  const activeSidebarModule = effectiveModulesList.find((m: any) =>
+    (m.lessons || []).some(
+      (l: any) => l.lesson_id === activeLessonId || l.id === activeLessonId
+    )
+  ) || effectiveModulesList[0] || null
+  const activeModuleId =
+    activeSidebarModule?.module_id && /^[0-9a-f-]{36}$/i.test(activeSidebarModule.module_id)
+      ? activeSidebarModule.module_id
+      : undefined
+  const activeModuleProgression = activeModuleId
+    ? progression?.modules.find((m) => m.moduleId === activeModuleId) ?? null
+    : null
+  const isActiveModuleUnlocked = activeModuleProgression ? activeModuleProgression.unlocked : true
+  const activeModuleLessons: any[] = activeSidebarModule?.lessons || []
+  const activeModuleCompletedLessons = activeModuleLessons.filter((l: any) =>
+    progressList.some((p: any) => (p.lesson_id === l.lesson_id || l.id === p.lesson_id) && p.is_completed)
+  ).length
+
+  const [celebration, setCelebration] = useState<{
+    xpAwarded: number
+    unlockedModuleId: string | null
+  } | null>(null)
+  const [lockedNotice, setLockedNotice] = useState<ModuleProgressionStatus | null>(null)
 
   // Secure video delivery state
   const canAccessVideo = Boolean(currentLesson?.is_preview || profile?.role === 'admin' || profile?.role === 'instructor' || hasAccess)
@@ -271,13 +303,21 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
       const isLessonCompleted = isFinished || progressList.some((p: any) => p.lesson_id === currentLesson.lesson_id && p.is_completed)
 
       try {
-        await updateProgress.mutateAsync({
+        const result = await updateProgress.mutateAsync({
           userId: user.id,
           courseId: activeCourseId,
           lessonId: currentLesson.lesson_id || currentLesson.id,
           watchedSeconds: currentTime,
           isCompleted: isLessonCompleted
         })
+
+        if ((result.xpAwarded && result.xpAwarded > 0) || result.unlockedNextModuleId) {
+          setCelebration({
+            xpAwarded: result.xpAwarded || 0,
+            unlockedModuleId: result.unlockedNextModuleId ?? null,
+          })
+          queryClient.invalidateQueries({ queryKey: ["gamification"] })
+        }
 
         if (isLessonCompleted && lessons.length > 0) {
           const allCompleted = lessons.every((l: any) => 
@@ -364,6 +404,13 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
 
       if (result.success) {
         setSubmissionStatus("submitted")
+        queryClient.invalidateQueries({ queryKey: ["gamification"] })
+        if ((result.xpAwarded && result.xpAwarded > 0) || result.unlockedNextModuleId) {
+          setCelebration({
+            xpAwarded: result.xpAwarded || 0,
+            unlockedModuleId: result.unlockedNextModuleId ?? null,
+          })
+        }
       } else {
         alert(`Failed to submit: ${result.error}`)
       }
@@ -440,6 +487,13 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
 
       if (result.success) {
         setSubmissionStatus("submitted")
+        queryClient.invalidateQueries({ queryKey: ["gamification"] })
+        if ((result.xpAwarded && result.xpAwarded > 0) || result.unlockedNextModuleId) {
+          setCelebration({
+            xpAwarded: result.xpAwarded || 0,
+            unlockedModuleId: result.unlockedNextModuleId ?? null,
+          })
+        }
         const studentName = profile?.full_name || user.email || 'Student'
         const courseTitle = course?.title || 'ArchViz Course'
         const lessonTitle = currentLesson?.title || 'Visualization Lesson'
@@ -555,6 +609,72 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
       )
     }
 
+    if ((videoError as any)?.code === "COURSE_PREREQUISITE_LOCKED") {
+      const prereq = (videoError as any)?.prerequisiteCourse
+      return (
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-amber-500/40 flex flex-col items-center justify-center p-6 text-center">
+          <div className="relative z-10 max-w-md space-y-4">
+            <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
+              <Lock className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-white">Prerequisite Course Required</h3>
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Complete {prereq?.title || "the prerequisite course"} first to unlock lessons in this course.
+              </p>
+            </div>
+            {prereq?.slug ? (
+              <Link href={`/courses/${prereq.slug}`}>
+                <Button size="sm" className="min-h-[44px] px-5 font-semibold text-xs cursor-pointer" style={{ backgroundColor: "#9ACD32", color: "#000" }}>
+                  Go to {prereq.title}
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/dashboard">
+                <Button size="sm" className="min-h-[44px] px-5 font-semibold text-xs cursor-pointer" style={{ backgroundColor: "#9ACD32", color: "#000" }}>
+                  Back to Dashboard
+                </Button>
+              </Link>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    if ((videoError as any)?.code === "MODULE_LOCKED") {
+      const missing: MissingRequirement[] = Array.isArray((videoError as any)?.missingRequirements)
+        ? (videoError as any).missingRequirements
+        : []
+      const firstLessonTarget = missing.find((m) => m.type === "lesson" && m.targetId)?.targetId
+      return (
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-700 flex flex-col items-center justify-center p-6 text-center">
+          <div className="relative z-10 max-w-md space-y-4">
+            <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center mx-auto text-[#9ACD32]">
+              <Lock className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-white">Chapter Locked</h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Finish the previous chapter requirements to unlock this video:
+              </p>
+            </div>
+            {missing.length > 0 && (
+              <ul className="text-left text-xs text-zinc-200 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3.5 space-y-1.5">
+                {missing.map((req, idx) => (
+                  <li key={`${req.type}-${idx}`}>{req.label}</li>
+                ))}
+              </ul>
+            )}
+            <Link href={firstLessonTarget ? `/courses/${slug}/${firstLessonTarget}` : `/courses/${slug}/start`}>
+              <Button size="sm" className="min-h-[44px] px-5 font-semibold text-xs cursor-pointer" style={{ backgroundColor: "#9ACD32", color: "#000" }}>
+                Go to Required Chapter
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )
+    }
+
     if ((videoError as any)?.code === "DEVICE_LIMIT_EXCEEDED") {
       return (
         <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-amber-500/40 flex flex-col items-center justify-center p-6 text-center">
@@ -625,6 +745,21 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
     )
   }
 
+  const unlockedModuleInfo = celebration?.unlockedModuleId
+    ? progression?.modules.find((m) => m.moduleId === celebration.unlockedModuleId) ?? null
+    : null
+  const unlockedSidebarModule = celebration?.unlockedModuleId
+    ? effectiveModulesList.find((m: any) => m.module_id === celebration.unlockedModuleId) ?? null
+    : null
+  const nextChapterFirstLessonId = unlockedSidebarModule?.lessons?.[0]?.lesson_id || null
+
+  const handleQuizPassed = (result: QuizSubmitResult) => {
+    setCelebration({
+      xpAwarded: result.xpAwarded,
+      unlockedModuleId: result.unlockedModuleId,
+    })
+  }
+
   return (
     <main className="min-h-screen flex flex-col justify-between" style={{ backgroundColor: '#060010' }}>
       <Navigation />
@@ -666,7 +801,87 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
           
           {/* Main Classroom Panel (Left) */}
           <div className="lg:col-span-2 space-y-6">
+            <UnlockCelebrationBanner
+              visible={Boolean(celebration)}
+              xpAwarded={celebration?.xpAwarded ?? 0}
+              unlockedModuleTitle={unlockedModuleInfo?.title ?? null}
+              onContinueNext={
+                nextChapterFirstLessonId
+                  ? () => {
+                      setCelebration(null)
+                      router.push(`/courses/${slug}/${nextChapterFirstLessonId}`)
+                    }
+                  : undefined
+              }
+              onDismiss={() => setCelebration(null)}
+            />
+
+            {lockedNotice && (
+              <div
+                role="status"
+                className="bg-zinc-900/70 border border-zinc-700 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[#9ACD32]" aria-hidden="true" />
+                    {lockedNotice.title} is locked
+                  </p>
+                  <p className="text-xs text-zinc-300">
+                    {lockedNotice.missingRequirements[0]?.label ||
+                      "Finish the previous chapter requirements first."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLockedNotice(null)}
+                  className="text-xs font-semibold text-zinc-300 hover:text-white self-end sm:self-center cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             {renderPlayer()}
+
+            {activeModuleProgression && (
+              <div className="bg-zinc-900/30 border border-zinc-850 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 text-zinc-200 font-semibold">
+                  <span>Stage Quest:</span>
+                  <span className="text-[#9ACD32]">{activeModuleProgression.title}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2.5 py-1 rounded-full border ${
+                      activeModuleCompletedLessons >= activeModuleLessons.length && activeModuleLessons.length > 0
+                        ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
+                        : "bg-zinc-950 text-zinc-300 border-zinc-800"
+                    }`}
+                  >
+                    Lessons {activeModuleCompletedLessons}/{activeModuleLessons.length}
+                  </span>
+                  {exercise && (
+                    <span
+                      className={`px-2.5 py-1 rounded-full border ${
+                        submissionStatus
+                          ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
+                          : "bg-zinc-950 text-zinc-300 border-zinc-800"
+                      }`}
+                    >
+                      Exercise {submissionStatus ? "submitted" : "pending"}
+                    </span>
+                  )}
+                  <span
+                    className={`px-2.5 py-1 rounded-full border ${
+                      activeModuleProgression.completed
+                        ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
+                        : "bg-zinc-950 text-zinc-300 border-zinc-800"
+                    }`}
+                  >
+                    {activeModuleProgression.completed ? "Stage complete" : "In progress"}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Lesson Title and Descriptions */}
             <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
@@ -814,6 +1029,14 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                 )}
               </div>
 
+              <ChapterQuizCard
+                key={activeModuleId || "no-module"}
+                userId={user?.id}
+                moduleId={activeModuleId}
+                unlocked={isActiveModuleUnlocked}
+                onQuizPassed={handleQuizPassed}
+              />
+
             </div>
 
             {/* Q&A & Discussion Section */}
@@ -825,15 +1048,18 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
           {/* Dynamic Sidebar Curriculum (Right) */}
           <div className="lg:col-span-1 space-y-4 sticky top-24">
             <CourseModulesAccordionSidebar
-              modules={modulesList.length > 0 ? modulesList : d5Modules}
+              modules={effectiveModulesList}
               currentLessonId={activeLessonId}
-              onSelectLesson={(targetLesson, parentModule) => {
+              onSelectLesson={(targetLesson) => {
+                setLockedNotice(null)
                 const targetLessonId = targetLesson.lesson_id || (targetLesson as any).id
                 handleSelectLesson({ ...targetLesson, lesson_id: targetLessonId })
               }}
               progressList={progressList}
               slug={slug}
               courseTitle={course?.title}
+              moduleProgression={progression?.modules}
+              onLockedModuleClick={(status) => setLockedNotice(status)}
             />
           </div>
 
