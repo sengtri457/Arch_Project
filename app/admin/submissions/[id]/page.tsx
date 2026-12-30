@@ -152,12 +152,28 @@ export default function SubmissionDetailPage() {
       return
     }
 
-    await applyUpdate("grade", {
-      status: "graded",
-      score: parsed,
-      instructor_feedback: feedbackInput.trim(),
-      reviewed_at: new Date().toISOString()
-    })
+    setSavingAction("grade")
+    setActionError(null)
+    try {
+      const res = await fetch(`/api/admin/submissions/${encodeURIComponent(submissionId)}/grade`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          score: parsed,
+          feedback: feedbackInput.trim(),
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setActionError(json.error || "Failed to grade submission.")
+        return
+      }
+      await loadAll()
+    } catch (err: any) {
+      setActionError(err?.message || "Failed to grade submission.")
+    } finally {
+      setSavingAction(null)
+    }
   }
 
   const handleRequestRevision = async () => {
