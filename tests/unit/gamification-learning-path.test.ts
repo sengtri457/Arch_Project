@@ -6,6 +6,7 @@ import {
   buildLearningPathUnits,
   computeTodayXpInPhnomPenh,
   DAILY_XP_GOAL,
+  getPopoverSide,
 } from "@/lib/gamification/learning-path"
 import type { CourseModule } from "@/lib/courses-data"
 import type {
@@ -246,6 +247,45 @@ describe("buildLearningPathUnits", () => {
         }
       }
     }
+  })
+
+  it("populates lesson thumbnailUrl with fallback to module cover and resolves popover side", () => {
+    const modulesWithThumb: CourseModule[] = [
+      {
+        ...baseModules[0],
+        cover_image: "/assets/images/D5_class_img/M1.jpg",
+        lessons: [
+          {
+            ...baseModules[0].lessons![0],
+            thumbnail_url: "/assets/images/custom-lesson-1.jpg",
+          },
+          baseModules[0].lessons![1],
+        ],
+      },
+      baseModules[1],
+    ]
+
+    const model = buildLearningPathUnits({
+      slug: "d5-masterclass",
+      modules: modulesWithThumb,
+      progression: baseProgression,
+      completedLessonIds: new Set(),
+      hasAccess: true,
+      isAuthenticated: true,
+      isStaffOrAdmin: false,
+    })
+
+    const unit0Nodes = model.units[0].nodes
+    expect(unit0Nodes[0].thumbnailUrl).toBe("/assets/images/custom-lesson-1.jpg")
+    expect(unit0Nodes[1].thumbnailUrl).toBe("/assets/images/D5_class_img/M1.jpg")
+    expect(unit0Nodes[2].thumbnailUrl).toBe("/assets/images/D5_class_img/M1.jpg")
+    expect(unit0Nodes[3].thumbnailUrl).toBe("/assets/images/D5_class_img/M1.jpg")
+    expect(unit0Nodes[4].thumbnailUrl).toBe("/assets/images/D5_class_img/M1.jpg")
+
+    expect(getPopoverSide(-72)).toBe("right")
+    expect(getPopoverSide(0)).toBe("right")
+    expect(getPopoverSide(46)).toBe("left")
+    expect(getPopoverSide(72)).toBe("left")
   })
 })
 
