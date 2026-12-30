@@ -8,11 +8,13 @@ import { useAuth } from "@/components/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
-import { ArrowLeft, Plus, Trash2, Upload, Loader2, Edit3, Video, FileText, Sparkles, Globe } from "lucide-react"
+import { ArrowLeft, Plus, Trash2, Upload, Loader2, Edit3, Video, FileText, Sparkles, Globe, ClipboardCheck } from "lucide-react"
 import { getMediaUrl } from "@/lib/utils"
 import Swal from "sweetalert2"
 import { d5Modules } from "@/lib/courses-data"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
+import { ModuleQuizModal } from "@/components/admin/module-quiz-modal"
+import { wouldCreatePrerequisiteCycle, type CoursePrerequisiteNode } from "@/lib/gamification/prerequisite"
 
 const MySwal = Swal.mixin({
   customClass: {
@@ -49,10 +51,14 @@ export default function EditCoursePage() {
     published: true,
     lessons: "0",
     introductionUrl: "",
-    gumroadUrl: ""
+    gumroadUrl: "",
+    prerequisiteCourseId: ""
   })
 
   const [features, setFeatures] = useState<string[]>([])
+  const [allCourses, setAllCourses] = useState<Array<CoursePrerequisiteNode & { title: string; slug: string }>>([])
+  const [quizModuleIds, setQuizModuleIds] = useState<Set<string>>(new Set())
+  const [quizModalModule, setQuizModalModule] = useState<{ moduleId: string; title: string } | null>(null)
 
   // Modules & Course Lessons State
   const [modules, setModules] = useState<any[]>([])
@@ -479,8 +485,8 @@ export default function EditCoursePage() {
       try {
         setFetching(true)
         
-        // 1. Fetch plans and course in parallel
-        const [plansRes, courseRes] = await Promise.all([
+        // 1. Fetch plans, course, and course list in parallel
+        const [plansRes, courseRes, allCoursesRes] = await Promise.all([
           supabase
             .from('subscription_plans')
             .select('*')
@@ -489,10 +495,27 @@ export default function EditCoursePage() {
             .from('courses')
             .select('*')
             .or(`course_id.eq.${courseId},slug.eq.${courseId}`)
-            .maybeSingle()
+            .maybeSingle(),
+          supabase
+            .from('courses')
+            .select('course_id, title, slug, prerequisite_course_id')
+            .order('title', { ascending: true })
         ])
 
         if (plansRes.data) setPlans(plansRes.data)
+        if (allCoursesRes.data) {
+          setAllCourses(allCoursesRes.data)
+        } else if (allCoursesRes.error?.message?.includes('prerequisite_course_id')) {
+          const fallbackCourses = await supabase
+            .from('courses')
+            .select('course_id, title, slug')
+            .order('title', { ascending: true })
+          if (fallbackCourses.data) {
+            setAllCourses(
+              fallbackCourses.data.map((c: any) => ({ ...c, prerequisite_course_id: null }))
+            )
+          }
+        }
         if (courseRes.error) throw courseRes.error
 
         const course = courseRes.data
@@ -512,15 +535,31 @@ export default function EditCoursePage() {
             published: course.is_published !== false,
             lessons: (course.lessons || 0).toString(),
             introductionUrl: course.introduction_url || "",
-            gumroadUrl: (course as any).gumroad_url || ""
+            gumroadUrl: (course as any).gumroad_url || "",
+            prerequisiteCourseId: (course as any).prerequisite_course_id || ""
           })
 
           setFeatures(Array.isArray(course.features) ? course.features : [])
-          
-          // 2. Load modules and lessons simultaneously in parallel
+
+          const loadQuizFlags = async () => {
+            try {
+              const res = await fetch(`/api/admin/quizzes?courseId=${encodeURIComponent(courseId)}`, {
+                cache: "no-store",
+              })
+              if (!res.ok) return
+              const json = await res.json().catch(() => ({}))
+              if (Array.isArray(json.quizzes)) {
+                setQuizModuleIds(new Set(json.quizzes.map((q: any) => String(q.module_id))))
+              }
+            } catch {
+              // Quiz badge flags are optional if the migration has not been applied yet.
+            }
+          }
+
           await Promise.all([
             loadModules(courseId),
-            loadCourseLessons(courseId)
+            loadCourseLessons(courseId),
+            loadQuizFlags()
           ])
         }
       } catch (err: any) {
@@ -666,11 +705,25 @@ export default function EditCoursePage() {
       return
     }
 
+    const candidatePrereqId = courseForm.prerequisiteCourseId.trim() || null
+    if (
+      courseId &&
+      candidatePrereqId &&
+      wouldCreatePrerequisiteCycle(courseId, candidatePrereqId, allCourses)
+    ) {
+      MySwal.fire({
+        icon: 'warning',
+        title: 'Circular Prerequisite',
+        text: 'This prerequisite course would create a circular lock. Choose a different course or leave it as None.'
+      })
+      return
+    }
+
     setSaving(true)
     const requiredPlanId = courseForm.requiredPlanId ? parseInt(courseForm.requiredPlanId) : null
     const difficultyVal = courseForm.level.toLowerCase().trim()
     
-    const payload = {
+    const payload: Record<string, any> = {
       title: courseForm.title.trim(),
       slug: courseSlug,
       description: courseForm.description,
@@ -686,18 +739,19 @@ export default function EditCoursePage() {
       lessons: parseInt(courseForm.lessons) || 0,
       features: features.map(f => f.trim()).filter(Boolean),
       introduction_url: courseForm.introductionUrl.trim() || null,
-      gumroad_url: courseForm.gumroadUrl.trim() || null
+      gumroad_url: courseForm.gumroadUrl.trim() || null,
+      prerequisite_course_id: candidatePrereqId
     }
 
     try {
-      let { error } = await supabase
+      const { error } = await supabase
         .from('courses')
         .update(payload)
         .eq('course_id', courseId)
 
-      if (error && error.message?.includes('gumroad_url')) {
-        // Fallback if column not yet added to DB
-        delete (payload as any).gumroad_url
+      if (error && (error.message?.includes('gumroad_url') || error.message?.includes('prerequisite_course_id'))) {
+        if (error.message.includes('gumroad_url')) delete payload.gumroad_url
+        if (error.message.includes('prerequisite_course_id')) delete payload.prerequisite_course_id
         const retry = await supabase
           .from('courses')
           .update(payload)
@@ -902,6 +956,51 @@ export default function EditCoursePage() {
                 <option value="published">Published (visible to students)</option>
                 <option value="draft">Draft (hidden)</option>
               </select>
+            </div>
+
+            {/* Prerequisite Course (Optional) */}
+            <div className="md:col-span-2">
+              <label htmlFor="prerequisite-course-select" className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+                Prerequisite Course (Optional)
+              </label>
+              <select
+                id="prerequisite-course-select"
+                value={courseForm.prerequisiteCourseId}
+                onChange={(e) => {
+                  const nextPrereqId = e.target.value
+                  if (
+                    courseId &&
+                    nextPrereqId &&
+                    wouldCreatePrerequisiteCycle(courseId, nextPrereqId, allCourses)
+                  ) {
+                    MySwal.fire({
+                      icon: 'warning',
+                      title: 'Circular Prerequisite',
+                      text: 'Selecting this course would create a circular prerequisite loop.'
+                    })
+                    return
+                  }
+                  setCourseForm({ ...courseForm, prerequisiteCourseId: nextPrereqId })
+                }}
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+              >
+                <option value="">None (Open on purchase)</option>
+                {allCourses
+                  .filter((c) => c.course_id !== courseId)
+                  .map((c) => {
+                    const createsCycle = courseId
+                      ? wouldCreatePrerequisiteCycle(courseId, c.course_id, allCourses)
+                      : false
+                    return (
+                      <option key={c.course_id} value={c.course_id} disabled={createsCycle}>
+                        {c.title}{createsCycle ? " (would create cycle)" : ""}
+                      </option>
+                    )
+                  })}
+              </select>
+              <p className="text-[10px] text-zinc-500 mt-1">
+                Leave empty to keep this standalone course open on purchase. Students must finish the selected course before starting this one.
+              </p>
             </div>
 
             {/* International / Gumroad Checkout URL */}
@@ -1143,7 +1242,23 @@ export default function EditCoursePage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center flex-wrap">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setQuizModalModule({ moduleId: mod.module_id, title: mod.title })}
+                          className={`text-xs border px-3 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer ${
+                            quizModuleIds.has(mod.module_id)
+                              ? "text-[#9ACD32] bg-[#9ACD32]/10 border-[#9ACD32]/40 hover:bg-[#9ACD32]/20"
+                              : "text-zinc-300 bg-zinc-900 border-zinc-800 hover:text-white"
+                          }`}
+                        >
+                          <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Quiz</span>
+                          {quizModuleIds.has(mod.module_id) && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#9ACD32]" aria-label="Quiz attached" />
+                          )}
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"
@@ -1551,6 +1666,22 @@ export default function EditCoursePage() {
             </div>
           </div>
         </div>
+      )}
+
+      {quizModalModule && (
+        <ModuleQuizModal
+          moduleId={quizModalModule.moduleId}
+          moduleTitle={quizModalModule.title}
+          onClose={() => setQuizModalModule(null)}
+          onSaved={(hasQuiz) => {
+            setQuizModuleIds((prev) => {
+              const next = new Set(prev)
+              if (hasQuiz) next.add(quizModalModule.moduleId)
+              else next.delete(quizModalModule.moduleId)
+              return next
+            })
+          }}
+        />
       )}
 
       <Footer />
