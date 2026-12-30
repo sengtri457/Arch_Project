@@ -152,8 +152,23 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
         avatarUrl={profile?.avatar_url}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 border-b border-zinc-800/80 bg-[#060010]/90 backdrop-blur-md">
+      <div className="flex-1 min-w-0 flex flex-col relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(255,255,255,0.026) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.026) 1px, transparent 1px), linear-gradient(to right, rgba(154,205,50,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(154,205,50,0.06) 1px, transparent 1px)",
+            backgroundSize: "24px 24px, 24px 24px, 120px 120px, 120px 120px",
+            backgroundPosition: "center top",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 88% 92% at 50% 40%, #000 58%, transparent 100%)",
+            maskImage:
+              "radial-gradient(ellipse 88% 92% at 50% 40%, #000 58%, transparent 100%)",
+          }}
+        />
+
+        <header className="sticky top-0 z-20 border-b border-zinc-800/80 bg-[#060010]/85 backdrop-blur-md">
           <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Link
@@ -188,7 +203,15 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
           </div>
         </header>
 
-        <div className="flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        <div className="relative z-10 flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 pt-4 space-y-6">
+          <div
+            aria-hidden="true"
+            className="hidden sm:flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-600/80 select-none pb-1"
+          >
+            <span>+ AX-01 · STUDIO PLAN</span>
+            <span>GRID 24 · ELEVATION +00 +</span>
+          </div>
+
           <LearningPathCompactStatsStrip
             slug={course.slug}
             courseTitle={course.title}
