@@ -165,6 +165,8 @@ export function CollageProjectCard({ project, size = "large" }: CollageProjectCa
                 e.currentTarget.src = "/placeholder.svg"
               }}
               alt={project.title}
+              loading="lazy"
+              decoding="async"
               className={`w-full h-full object-cover transition-transform duration-700 ${
                 isHovered ? "scale-110" : "scale-100"
               }`}
