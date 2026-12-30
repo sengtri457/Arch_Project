@@ -1,14 +1,9 @@
 export const dynamic = "force-dynamic"
 
 import type { Metadata } from "next"
-import Link from "next/link"
 import { notFound } from "next/navigation"
 import { createClient } from "@supabase/supabase-js"
-import { Navigation } from "@/components/navigation"
-import { Footer } from "@/components/footer"
-import { getMediaUrl } from "@/lib/utils"
-import { PlayCircle, Clock, User, BookOpen, ArrowLeft } from "lucide-react"
-import { CourseModulesOverviewGrid } from "@/components/gamification/CourseModulesOverviewGrid"
+import { LearningPathShell } from "@/components/gamification/learning-path/LearningPathShell"
 import { courses as mockCourses, d5Modules, getLessonCoverImage, CourseModule } from "@/lib/courses-data"
 
 interface PageProps {
@@ -96,72 +91,14 @@ export default async function CourseModulesOverviewPage({ params }: PageProps) {
   if (!course) notFound()
 
   const modules = await getModules(slug)
-  const totalLessons = modules.reduce((sum, m) => sum + (m.lessons?.length || 0), 0)
-  const totalMinutes = modules.reduce((sum, m) => sum + (m.duration_minutes || 0), 0)
 
   return (
-    <main className="min-h-screen flex flex-col" style={{ backgroundColor: "#060010" }}>
-      <Navigation />
-
-      <div className="flex-grow container mx-auto px-6 py-24 md:py-32 max-w-6xl">
-        {/* Back Link */}
-        <Link
-          href={`/courses/${slug}`}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-[#9ACD32] mb-8 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Course Details & Overview</span>
-        </Link>
-
-        {/* Course Header Banner */}
-        <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-6 md:p-8 mb-10 space-y-4 relative overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs uppercase font-bold tracking-wider px-3 py-1 rounded-full bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">
-              {course.category || "Masterclass"}
-            </span>
-            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
-              Enrolled Student Access
-            </span>
-          </div>
-
-          <h1 className="text-3xl md:text-5xl font-bold text-white">{course.title} - Modules</h1>
-          {course.description && (
-            <p className="text-sm md:text-base text-zinc-400 max-w-3xl leading-relaxed">{course.description}</p>
-          )}
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            {[
-              { icon: BookOpen, label: `${modules.length} Modules` },
-              { icon: PlayCircle, label: `${totalLessons} Lessons` },
-              { icon: Clock, label: `${totalMinutes} Total Mins` },
-              { icon: User, label: course.instructor || "Bun Sambath" }
-            ].map(({ icon: Icon, label }) => (
-              <div key={label} className="bg-black/40 border border-zinc-800/60 rounded-xl p-3 flex items-center gap-2.5">
-                <Icon className="w-4 h-4 shrink-0 text-[#9ACD32]" />
-                <span className="text-xs font-medium text-zinc-300 truncate">{label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Modules List Grid */}
-        <section className="space-y-6">
-          <div className="flex items-center justify-between border-b border-zinc-800/60 pb-4">
-            <h2 className="text-2xl font-bold text-white">Select a Module to Start Watching</h2>
-            <span className="text-xs font-mono text-zinc-400">
-              {modules.length} Modules Available
-            </span>
-          </div>
-
-          <CourseModulesOverviewGrid
-            slug={slug}
-            courseId={course.course_id}
-            modules={modules}
-          />
-        </section>
-      </div>
-
-      <Footer />
+    <main
+      data-sticky-layout
+      className="min-h-screen"
+      style={{ backgroundColor: "#060010" }}
+    >
+      <LearningPathShell course={course} modules={modules} />
     </main>
   )
 }
