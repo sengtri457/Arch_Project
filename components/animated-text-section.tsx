@@ -73,12 +73,17 @@ export function AnimatedTextSection() {
       {/* Main text with modern animations */}
       <div className="relative h-full flex items-center justify-center z-20" suppressHydrationWarning>
         <div className="max-w-7xl mx-auto px-4 sm:px-6" suppressHydrationWarning>
-          <div className="text-center" suppressHydrationWarning>
+          <motion.div
+            className="text-center"
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.4 }}
+            suppressHydrationWarning
+          >
             {/* "Specializing in advanced 3D rendering," - Simple fade in */}
             <motion.div
               className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-bold leading-tight text-white mb-4 px-4"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
+              variants={{ hidden: { opacity: 0, y: 30 }, visible: { opacity: 1, y: 0 } }}
               transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
             >
               Specializing in advanced 3D rendering,
@@ -103,29 +108,27 @@ export function AnimatedTextSection() {
               ].map((line, index) => (
                 <motion.div
                   key={index}
-                  initial={{ opacity: 0, x: -100, clipPath: 'inset(0 100% 0 0)' }}
-                  animate={{ 
-                    opacity: 1, 
-                    x: 0,
-                    clipPath: 'inset(0 0% 0 0)',
+                  variants={{
+                    hidden: { opacity: 0, x: -100, clipPath: 'inset(0 100% 0 0)' },
+                    visible: { opacity: 1, x: 0, clipPath: 'inset(0 0% 0 0)' },
                   }}
                   transition={{
                     duration: 1,
-                    delay: 0.5 + index * 0.2,
+                    delay: 0.25 + index * 0.12,
                     ease: [0.22, 1, 0.36, 1]
                   }}
                   whileHover={
                     { WebkitTextStroke: '1px #9ACD32' } as unknown as TargetAndTransition
                   }
                   style={{
-                    transition: 'all 0.3s ease',
+                    transition: '-webkit-text-stroke-color 0.3s ease',
                   }}
                 >
                   {line}
                 </motion.div>
               ))}
             </div>
-          </div>
+          </motion.div>
         </div>
       </div>
 
