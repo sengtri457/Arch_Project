@@ -17,6 +17,7 @@ export interface Course {
   software_used?: string | null
   thumbnail_url?: string
   gumroad_url?: string
+  prerequisite_course_id?: string | null
 }
 
 export const courses: Course[] = [

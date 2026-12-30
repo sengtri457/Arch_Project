@@ -96,7 +96,8 @@ export function mapDbCourseToFrontend(dbCourse: any): Course {
     lessons: dbCourse.lessons || 0,
     introduction_url: dbCourse.introduction_url || null,
     software_used: dbCourse.software_used || "",
-    thumbnail_url: dbCourse.thumbnail_url || null
+    thumbnail_url: dbCourse.thumbnail_url || null,
+    prerequisite_course_id: dbCourse.prerequisite_course_id || null
   }
 }
 
@@ -568,7 +569,7 @@ export const db = {
   async updateLessonProgress(
     supabase: SupabaseClient,
     progress: { userId: string; courseId: string; lessonId: string; watchedSeconds: number; isCompleted: boolean }
-  ): Promise<{ success: boolean; error?: string }> {
+  ): Promise<{ success: boolean; xpAwarded?: number; unlockedNextModuleId?: string | null; error?: string }> {
     try {
       if (typeof window !== 'undefined') {
         try {
@@ -585,8 +586,12 @@ export const db = {
           })
 
           if (res.ok) {
-            console.log("db.updateLessonProgress: Server API update succeeded.")
-            return { success: true }
+            const payload = await res.json().catch(() => ({}))
+            return {
+              success: true,
+              xpAwarded: typeof payload.xpAwarded === 'number' ? payload.xpAwarded : 0,
+              unlockedNextModuleId: payload.unlockedNextModuleId ?? null,
+            }
           }
           const errData = await res.json().catch(() => null)
           console.warn("db.updateLessonProgress: API returned error, attempting fallback:", errData)
@@ -852,8 +857,35 @@ export const db = {
   async submitExercise(
     supabase: SupabaseClient,
     submission: { exerciseId: string; studentId: string; files: any[] }
-  ): Promise<{ success: boolean; error?: string }> {
+  ): Promise<{ success: boolean; xpAwarded?: number; unlockedNextModuleId?: string | null; error?: string }> {
     try {
+      if (typeof window !== 'undefined') {
+        try {
+          const res = await fetch('/api/classroom/exercises/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              exerciseId: submission.exerciseId,
+              files: submission.files,
+            }),
+          })
+          if (res.ok) {
+            const payload = await res.json().catch(() => ({}))
+            return {
+              success: true,
+              xpAwarded: typeof payload.xpAwarded === 'number' ? payload.xpAwarded : 0,
+              unlockedNextModuleId: payload.unlockedNextModuleId ?? null,
+            }
+          }
+          const errData = await res.json().catch(() => null)
+          if (res.status === 401 || res.status === 403 || res.status === 400) {
+            return { success: false, error: errData?.error || 'Failed to submit exercise' }
+          }
+        } catch (fetchErr) {
+          console.warn('db.submitExercise: API fetch failed, falling back to direct client insert:', fetchErr)
+        }
+      }
+
       const { error } = await supabase
         .from('exercise_submissions')
         .insert({

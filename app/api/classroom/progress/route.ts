@@ -3,6 +3,12 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { resolveCourseUuid, resolveLessonId } from '@/lib/courses-data'
+import { XP_REWARDS } from '@/lib/gamification/types'
+import {
+  awardXpEvent,
+  detectNewlyUnlockedModuleId,
+  loadCourseProgression,
+} from '@/lib/gamification/xp-service'
 
 function getServiceClient() {
   return createClient(
@@ -48,6 +54,7 @@ export async function POST(request: Request) {
     }
 
     const { data: { user } } = await supabase.auth.getUser()
+    const isAuthenticatedSession = Boolean(user?.id)
     const studentId = user?.id || body.userId
 
     if (!studentId || !isUUID(studentId)) {
@@ -109,13 +116,28 @@ export async function POST(request: Request) {
     // 3. Ensure lesson exists or associate properly
     const { data: existingLesson } = await serviceSupabase
       .from('lessons')
-      .select('lesson_id, course_id')
+      .select('lesson_id, course_id, module_id')
       .eq('lesson_id', resolvedLessonId)
       .maybeSingle()
 
     // If lesson exists in DB, ensure course_id matches the lesson's actual course_id
     if (existingLesson?.course_id) {
       resolvedCourseId = existingLesson.course_id
+    }
+
+    // Load progression before upsert only for authenticated sessions so XP cannot be spoofed via body.userId.
+    const shouldEvaluateXp = isAuthenticatedSession && isCompleted
+    let beforeProgression = null
+    if (shouldEvaluateXp && user?.id) {
+      try {
+        beforeProgression = await loadCourseProgression(serviceSupabase, {
+          studentId: user.id,
+          courseIdOrSlug: resolvedCourseId,
+          isStaffOrBypass: false,
+        })
+      } catch (err) {
+        console.warn('[Classroom Progress API] Pre-progression load skipped:', err)
+      }
     }
 
     // 4. Upsert progress via Service Role client (bypasses restrictive RLS)
@@ -142,11 +164,51 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    let xpAwarded = 0
+    let unlockedNextModuleId: string | null = null
+
+    if (shouldEvaluateXp && user?.id) {
+      const lessonAward = await awardXpEvent(serviceSupabase, {
+        studentId: user.id,
+        eventType: 'lesson_completed',
+        sourceId: resolvedLessonId,
+        xpAmount: XP_REWARDS.lesson_completed,
+        metadata: { courseId: resolvedCourseId },
+      })
+      xpAwarded += lessonAward.xpAmount
+
+      try {
+        const afterProgression = await loadCourseProgression(serviceSupabase, {
+          studentId: user.id,
+          courseIdOrSlug: resolvedCourseId,
+          isStaffOrBypass: false,
+        })
+        if (afterProgression.courseCompleted) {
+          const courseAward = await awardXpEvent(serviceSupabase, {
+            studentId: user.id,
+            eventType: 'course_completed',
+            sourceId: resolvedCourseId,
+            xpAmount: XP_REWARDS.course_completed,
+          })
+          xpAwarded += courseAward.xpAmount
+        }
+        unlockedNextModuleId = detectNewlyUnlockedModuleId(
+          beforeProgression,
+          afterProgression,
+          existingLesson?.module_id ?? null
+        )
+      } catch (err) {
+        console.warn('[Classroom Progress API] Post-progression load skipped:', err)
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: data?.[0] || upsertPayload,
       watchedSeconds,
-      isCompleted
+      isCompleted,
+      xpAwarded,
+      unlockedNextModuleId,
     })
   } catch (err: any) {
     console.error('[Classroom Progress API] Exception:', err)
