@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isModuleUnlocked } from '@/lib/gamification/progression'
 import { checkStudentCourseEntitlement, getServiceClient, isUuid } from '@/lib/gamification/server-access'
 import { XP_REWARDS } from '@/lib/gamification/types'
 import {
@@ -72,6 +73,33 @@ export async function POST(request: Request) {
       courseIdOrSlug: lessonRow.course_id,
       isStaffOrBypass: entitlement.isStaffOrBypass,
     })
+
+    if (!entitlement.isStaffOrBypass) {
+      if (beforeProgression.prerequisiteLocked) {
+        return NextResponse.json(
+          {
+            error: 'Complete prerequisite course first',
+            code: 'COURSE_PREREQUISITE_LOCKED',
+            prerequisiteCourse: beforeProgression.prerequisiteCourse,
+          },
+          { status: 403 }
+        )
+      }
+
+      const unlocked = lessonRow.module_id
+        ? isModuleUnlocked(beforeProgression, lessonRow.module_id)
+        : (beforeProgression.modules[0]?.unlocked ?? true)
+
+      if (!unlocked) {
+        return NextResponse.json(
+          {
+            error: 'Complete previous chapter requirements to submit this exercise',
+            code: 'MODULE_LOCKED',
+          },
+          { status: 403 }
+        )
+      }
+    }
 
     const { data: submission, error: insertErr } = await serviceSupabase
       .from('exercise_submissions')

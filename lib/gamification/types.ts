@@ -90,6 +90,13 @@ export interface ModuleProgressionStatus {
   unlocked: boolean
   completed: boolean
   missingRequirements: MissingRequirement[]
+  ownMissingRequirements: MissingRequirement[]
+  lessonCount: number
+  completedLessonCount: number
+  exerciseCount: number
+  submittedExerciseCount: number
+  hasPublishedQuiz: boolean
+  quizPassed: boolean
 }
 
 export interface PrerequisiteCourseState {

@@ -56,9 +56,11 @@ export default function EditCoursePage() {
   })
 
   const [features, setFeatures] = useState<string[]>([])
+  const [resolvedCourseId, setResolvedCourseId] = useState<string | null>(null)
   const [allCourses, setAllCourses] = useState<Array<CoursePrerequisiteNode & { title: string; slug: string }>>([])
   const [quizModuleIds, setQuizModuleIds] = useState<Set<string>>(new Set())
   const [quizModalModule, setQuizModalModule] = useState<{ moduleId: string; title: string } | null>(null)
+  const effectiveCourseId = resolvedCourseId || courseId || ""
 
   // Modules & Course Lessons State
   const [modules, setModules] = useState<any[]>([])
@@ -520,6 +522,7 @@ export default function EditCoursePage() {
 
         const course = courseRes.data
         if (course) {
+          setResolvedCourseId(course.course_id)
           setCourseForm({
             title: course.title || "",
             slug: course.slug || "",
@@ -543,7 +546,7 @@ export default function EditCoursePage() {
 
           const loadQuizFlags = async () => {
             try {
-              const res = await fetch(`/api/admin/quizzes?courseId=${encodeURIComponent(courseId)}`, {
+              const res = await fetch(`/api/admin/quizzes?courseId=${encodeURIComponent(course.course_id)}`, {
                 cache: "no-store",
               })
               if (!res.ok) return
@@ -707,9 +710,9 @@ export default function EditCoursePage() {
 
     const candidatePrereqId = courseForm.prerequisiteCourseId.trim() || null
     if (
-      courseId &&
+      effectiveCourseId &&
       candidatePrereqId &&
-      wouldCreatePrerequisiteCycle(courseId, candidatePrereqId, allCourses)
+      wouldCreatePrerequisiteCycle(effectiveCourseId, candidatePrereqId, allCourses)
     ) {
       MySwal.fire({
         icon: 'warning',
@@ -739,26 +742,41 @@ export default function EditCoursePage() {
       lessons: parseInt(courseForm.lessons) || 0,
       features: features.map(f => f.trim()).filter(Boolean),
       introduction_url: courseForm.introductionUrl.trim() || null,
-      gumroad_url: courseForm.gumroadUrl.trim() || null,
-      prerequisite_course_id: candidatePrereqId
+      gumroad_url: courseForm.gumroadUrl.trim() || null
     }
 
     try {
       const { error } = await supabase
         .from('courses')
         .update(payload)
-        .eq('course_id', courseId)
+        .eq('course_id', effectiveCourseId)
 
-      if (error && (error.message?.includes('gumroad_url') || error.message?.includes('prerequisite_course_id'))) {
-        if (error.message.includes('gumroad_url')) delete payload.gumroad_url
-        if (error.message.includes('prerequisite_course_id')) delete payload.prerequisite_course_id
+      if (error && error.message?.includes('gumroad_url')) {
+        delete payload.gumroad_url
         const retry = await supabase
           .from('courses')
           .update(payload)
-          .eq('course_id', courseId)
+          .eq('course_id', effectiveCourseId)
         if (retry.error) throw retry.error
       } else if (error) {
         throw error
+      }
+
+      if (effectiveCourseId) {
+        const prereqRes = await fetch('/api/admin/courses/prerequisite', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            course_id: effectiveCourseId,
+            prerequisite_course_id: candidatePrereqId,
+          }),
+        })
+        if (!prereqRes.ok) {
+          const prereqJson = await prereqRes.json().catch(() => ({}))
+          if (!String(prereqJson.error || '').includes('prerequisite_course_id')) {
+            throw new Error(prereqJson.error || 'Failed to update prerequisite course')
+          }
+        }
       }
 
       await MySwal.fire({
@@ -969,9 +987,9 @@ export default function EditCoursePage() {
                 onChange={(e) => {
                   const nextPrereqId = e.target.value
                   if (
-                    courseId &&
+                    effectiveCourseId &&
                     nextPrereqId &&
-                    wouldCreatePrerequisiteCycle(courseId, nextPrereqId, allCourses)
+                    wouldCreatePrerequisiteCycle(effectiveCourseId, nextPrereqId, allCourses)
                   ) {
                     MySwal.fire({
                       icon: 'warning',
@@ -986,10 +1004,10 @@ export default function EditCoursePage() {
               >
                 <option value="">None (Open on purchase)</option>
                 {allCourses
-                  .filter((c) => c.course_id !== courseId)
+                  .filter((c) => c.course_id !== effectiveCourseId)
                   .map((c) => {
-                    const createsCycle = courseId
-                      ? wouldCreatePrerequisiteCycle(courseId, c.course_id, allCourses)
+                    const createsCycle = effectiveCourseId
+                      ? wouldCreatePrerequisiteCycle(effectiveCourseId, c.course_id, allCourses)
                       : false
                     return (
                       <option key={c.course_id} value={c.course_id} disabled={createsCycle}>

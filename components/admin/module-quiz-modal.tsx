@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { ClipboardCheck, Loader2, Plus, Trash2, X } from "lucide-react"
 import Swal from "sweetalert2"
 import { Button } from "@/components/ui/button"
@@ -15,8 +15,12 @@ const ToastSwal = Swal.mixin({
 })
 
 function createEmptyQuestion(index: number): QuizQuestion {
+  const uniqueId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${index}`
   return {
-    id: `q-${Date.now()}-${index}`,
+    id: `q-${uniqueId}`,
     prompt: "",
     options: ["", ""],
     correctIndex: 0,
@@ -50,53 +54,70 @@ export function ModuleQuizModal({
   const [isPublished, setIsPublished] = useState(true)
   const [questions, setQuestions] = useState<QuizQuestion[]>([createEmptyQuestion(1)])
 
-  const loadQuiz = useCallback(async () => {
+  const [reloadTick, setReloadTick] = useState(0)
+
+  const handleRetryLoad = () => {
     setLoading(true)
     setLoadError(null)
-    try {
-      const res = await fetch(`/api/admin/quizzes?moduleId=${encodeURIComponent(moduleId)}`, {
-        cache: "no-store",
-      })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(json.error || "Failed to load quiz")
-      }
-      if (json.quiz) {
-        setHasExistingQuiz(true)
-        setTitle(json.quiz.title || `${moduleTitle} Quiz`)
-        setPassScorePct(Number(json.quiz.pass_score_pct) || 80)
-        setXpReward(Number(json.quiz.xp_reward ?? 50))
-        setIsPublished(json.quiz.is_published !== false)
-        const loadedQuestions = Array.isArray(json.quiz.questions_json)
-          ? (json.quiz.questions_json as QuizQuestion[])
-          : []
-        setQuestions(
-          loadedQuestions.length > 0
-            ? loadedQuestions.map((q) => ({
-                ...q,
-                options: Array.isArray(q.options) ? [...q.options] : ["", ""],
-                explanation: q.explanation || "",
-              }))
-            : [createEmptyQuestion(1)]
-        )
-      } else {
-        setHasExistingQuiz(false)
-        setTitle(`${moduleTitle} Quiz`)
-        setPassScorePct(80)
-        setXpReward(50)
-        setIsPublished(true)
-        setQuestions([createEmptyQuestion(1)])
-      }
-    } catch (err: any) {
-      setLoadError(err?.message || "Failed to load quiz")
-    } finally {
-      setLoading(false)
-    }
-  }, [moduleId, moduleTitle])
+    setReloadTick((tick) => tick + 1)
+  }
 
   useEffect(() => {
-    void loadQuiz()
-  }, [loadQuiz])
+    let cancelled = false
+
+    async function fetchQuiz() {
+      try {
+        const res = await fetch(`/api/admin/quizzes?moduleId=${encodeURIComponent(moduleId)}`, {
+          cache: "no-store",
+        })
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          throw new Error(json.error || "Failed to load quiz")
+        }
+        if (cancelled) return
+
+        if (json.quiz) {
+          setHasExistingQuiz(true)
+          setTitle(json.quiz.title || `${moduleTitle} Quiz`)
+          setPassScorePct(Number(json.quiz.pass_score_pct) || 80)
+          setXpReward(Number(json.quiz.xp_reward ?? 50))
+          setIsPublished(json.quiz.is_published !== false)
+          const loadedQuestions = Array.isArray(json.quiz.questions_json)
+            ? (json.quiz.questions_json as QuizQuestion[])
+            : []
+          setQuestions(
+            loadedQuestions.length > 0
+              ? loadedQuestions.map((q) => ({
+                  ...q,
+                  options: Array.isArray(q.options) ? [...q.options] : ["", ""],
+                  explanation: q.explanation || "",
+                }))
+              : [createEmptyQuestion(1)]
+          )
+        } else {
+          setHasExistingQuiz(false)
+          setTitle(`${moduleTitle} Quiz`)
+          setPassScorePct(80)
+          setXpReward(50)
+          setIsPublished(true)
+          setQuestions([createEmptyQuestion(1)])
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setLoadError(err?.message || "Failed to load quiz")
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    void fetchQuiz()
+    return () => {
+      cancelled = true
+    }
+  }, [moduleId, moduleTitle, reloadTick])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -324,7 +345,7 @@ export function ModuleQuizModal({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={loadQuiz}
+                onClick={handleRetryLoad}
                 className="border-zinc-700 text-zinc-200 cursor-pointer"
               >
                 Retry

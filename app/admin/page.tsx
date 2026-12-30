@@ -703,27 +703,26 @@ export default function AdminDashboard() {
     }
   }
 
-  // Grading a student submission
+  // Grading a student submission via server API so bonus XP is awarded idempotently.
   const handleGradeSubmission = async (
-    submissionId: string, 
-    score: number, 
+    submissionId: string,
+    score: number,
     feedback: string
   ) => {
     try {
-      const { error } = await supabase
-        .from('exercise_submissions')
-        .update({
-          status: 'graded',
-          score,
-          instructor_feedback: feedback,
-          reviewed_at: new Date().toISOString()
-        })
-        .eq('submission_id', submissionId)
-
-      if (error) throw error
+      const res = await fetch(`/api/admin/submissions/${encodeURIComponent(submissionId)}/grade`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ score, feedback: feedback.trim() }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(json.error || 'Failed to grade submission')
+      }
 
       invalidateAll()
-      MySwal.fire({ icon: 'success', title: 'Graded!', text: "Submission successfully graded!" })
+      const xpNote = json.xpAwarded > 0 ? ` (+${json.xpAwarded} XP awarded)` : ''
+      MySwal.fire({ icon: 'success', title: 'Graded!', text: `Submission successfully graded${xpNote}!` })
     } catch (err: any) {
       MySwal.fire({ icon: 'error', title: 'Error', text: `Failed to grade submission: ${err.message}` })
     }

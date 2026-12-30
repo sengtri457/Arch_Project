@@ -66,26 +66,52 @@ export async function awardXpEvent(
   }
 }
 
+export const AUTO_RESCUED_EXERCISE_PROMPT =
+  'Recreate the rendering setup shown in the visualization video and submit your workspace or output render image link.'
+
+const XP_SUMMARY_PAGE_SIZE = 1000
+
 export async function getStudentGamificationSummary(
   serviceSupabase: SupabaseClient,
   studentId: string
 ): Promise<GamificationSummary> {
-  const { data, error } = await serviceSupabase
-    .from('xp_events')
-    .select('event_id, event_type, source_id, xp_amount, created_at')
-    .eq('student_id', studentId)
-    .order('created_at', { ascending: false })
+  const rows: XpEventRecord[] = []
+  let offset = 0
 
-  if (error) {
-    console.warn('[Gamification Summary] Query error:', error.message)
-    return {
-      rank: computeRankProgress(0),
-      streak: computeDailyStreak([]),
-      recentEvents: [],
+  // Paginate past PostgREST's 1,000-row cap so totalXp stays accurate for active students.
+  while (true) {
+    const baseQuery: any = serviceSupabase
+      .from('xp_events')
+      .select('event_id, event_type, source_id, xp_amount, created_at')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false })
+
+    const hasRange = typeof baseQuery?.range === 'function'
+    const { data, error } = hasRange
+      ? await baseQuery.range(offset, offset + XP_SUMMARY_PAGE_SIZE - 1)
+      : await baseQuery
+
+    if (error) {
+      console.warn('[Gamification Summary] Query error:', error.message)
+      if (offset === 0) {
+        return {
+          rank: computeRankProgress(0),
+          streak: computeDailyStreak([]),
+          recentEvents: [],
+        }
+      }
+      break
     }
+
+    const page = (data || []) as XpEventRecord[]
+    rows.push(...page)
+
+    if (!hasRange || page.length < XP_SUMMARY_PAGE_SIZE) {
+      break
+    }
+    offset += XP_SUMMARY_PAGE_SIZE
   }
 
-  const rows = (data || []) as XpEventRecord[]
   const totalXp = rows.reduce((sum, row) => sum + (Number(row.xp_amount) || 0), 0)
   const timestamps = rows.map((row) => row.created_at)
 
@@ -197,13 +223,21 @@ export async function loadCourseProgression(
 
   const allLessonIds: string[] = []
   for (const lesson of dbLessons) {
-    allLessonIds.push(lesson.lesson_id)
-    // Legacy lessons without a published module are grouped into the first chapter.
-    const assignedModuleId =
-      lesson.module_id && publishedModuleSet.has(lesson.module_id)
-        ? lesson.module_id
-        : firstModuleId
+    let assignedModuleId: string | null = null
+    if (!hasPublishedModules) {
+      assignedModuleId = firstModuleId
+    } else if (lesson.module_id === null) {
+      // Legacy unassigned lessons stay in Chapter 1, matching get_course_modules RPC.
+      assignedModuleId = firstModuleId
+    } else if (publishedModuleSet.has(lesson.module_id)) {
+      assignedModuleId = lesson.module_id
+    } else {
+      // Skip lessons attached to unpublished draft modules so they cannot deadlock Chapter 1.
+      continue
+    }
+
     if (assignedModuleId) {
+      allLessonIds.push(lesson.lesson_id)
       lessonIdsByModule.get(assignedModuleId)?.push(lesson.lesson_id)
     }
   }
@@ -213,14 +247,16 @@ export async function loadCourseProgression(
     allLessonIds.length > 0
       ? await serviceSupabase
           .from('exercises')
-          .select('exercise_id, lesson_id')
+          .select('exercise_id, lesson_id, brief_prompt')
           .in('lesson_id', allLessonIds)
       : { data: [], error: null }
 
-  const dbExercises = (exercisesRes.data || []) as Array<{
+  // Exclude student-triggered ensure_lesson_exercise stubs so optional homework never re-locks chapters.
+  const dbExercises = ((exercisesRes.data || []) as Array<{
     exercise_id: string
     lesson_id: string
-  }>
+    brief_prompt?: string | null
+  }>).filter((ex) => (ex.brief_prompt || '').trim() !== AUTO_RESCUED_EXERCISE_PROMPT)
   const allExerciseIds = dbExercises.map((e) => e.exercise_id)
 
   const realModuleIds = hasPublishedModules ? moduleIds : []

@@ -78,3 +78,39 @@ describe('Gamification v1 backwards compatibility and core regressions', () => {
     expect(url).toContain('/abc-123/playlist.m3u8')
   })
 })
+
+describe('Gamification v1 QA hardening migration and wiring regressions', () => {
+  const hardeningSql = readFileSync(
+    path.join(repoRoot, 'supabase', 'migrations', '20261230010000_gamification_qa_hardening.sql'),
+    'utf8'
+  )
+  const moduleClassroomSource = readFileSync(
+    path.join(repoRoot, 'app', 'courses', '[slug]', 'modules', '[moduleId]', 'page.tsx'),
+    'utf8'
+  )
+  const adminPageSource = readFileSync(
+    path.join(repoRoot, 'app', 'admin', 'page.tsx'),
+    'utf8'
+  )
+
+  it('removes raw video_external_id and video_url from public get_course_modules RPC and adds cycle trigger', () => {
+    expect(hardeningSql).not.toContain("'video_external_id'")
+    expect(hardeningSql).not.toContain("'video_url'")
+    expect(hardeningSql).toContain('prevent_course_prerequisite_cycle')
+    expect(hardeningSql).toContain('trg_prevent_course_prerequisite_cycle')
+    expect(hardeningSql).toContain("NOTIFY pgrst, 'reload schema';")
+  })
+
+  it('removes unsafe video fallback from /courses/[slug]/modules/[moduleId] and renders ChapterQuizCard', () => {
+    expect(moduleClassroomSource).not.toContain('rawFallbackUrl')
+    expect(moduleClassroomSource).toContain('<ChapterQuizCard')
+    expect(moduleClassroomSource).toContain('<StageQuestBar')
+    expect(moduleClassroomSource).toContain('<UnlockCelebrationBanner')
+    expect(moduleClassroomSource).toContain('MODULE_LOCKED')
+    expect(moduleClassroomSource).toContain('COURSE_PREREQUISITE_LOCKED')
+  })
+
+  it('routes inline admin grading in /admin through the server-side grade API', () => {
+    expect(adminPageSource).toContain('/api/admin/submissions/${encodeURIComponent(submissionId)}/grade')
+  })
+})

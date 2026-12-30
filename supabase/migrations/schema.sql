@@ -506,3 +506,51 @@ CREATE POLICY "Students view own xp events"
   USING (student_id = auth.uid() OR public.is_instructor_or_admin(auth.uid()));
 
 NOTIFY pgrst, 'reload schema';
+
+
+-- 15. Gamified Learning v1 QA Hardening (mirrored from 20261230010000_gamification_qa_hardening.sql)
+CREATE OR REPLACE FUNCTION public.prevent_course_prerequisite_cycle()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  has_cycle BOOLEAN;
+BEGIN
+  IF NEW.prerequisite_course_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.prerequisite_course_id = NEW.course_id THEN
+    RAISE EXCEPTION 'Course cannot reference itself as a prerequisite';
+  END IF;
+
+  WITH RECURSIVE chain AS (
+    SELECT c.course_id, c.prerequisite_course_id, ARRAY[NEW.course_id, c.course_id] AS visited
+    FROM public.courses c
+    WHERE c.course_id = NEW.prerequisite_course_id
+    UNION ALL
+    SELECT parent.course_id, parent.prerequisite_course_id, chain.visited || parent.course_id
+    FROM public.courses parent
+    JOIN chain ON parent.course_id = chain.prerequisite_course_id
+    WHERE NOT (parent.course_id = ANY(chain.visited))
+  )
+  SELECT EXISTS (
+    SELECT 1 FROM chain WHERE prerequisite_course_id = NEW.course_id
+  ) INTO has_cycle;
+
+  IF has_cycle THEN
+    RAISE EXCEPTION 'Circular prerequisite_course_id relationship detected';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_course_prerequisite_cycle ON public.courses;
+CREATE TRIGGER trg_prevent_course_prerequisite_cycle
+  BEFORE INSERT OR UPDATE OF prerequisite_course_id ON public.courses
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_course_prerequisite_cycle();
+
+NOTIFY pgrst, 'reload schema';

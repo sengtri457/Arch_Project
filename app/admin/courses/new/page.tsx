@@ -26,6 +26,7 @@ export default function NewCoursePage() {
   const supabase = createClient()
 
   const [plans, setPlans] = useState<any[]>([])
+  const [allCourses, setAllCourses] = useState<Array<{ course_id: string; title: string }>>([])
   const [saving, setSaving] = useState(false)
   const [uploadingIntro, setUploadingIntro] = useState(false)
   const [courseForm, setCourseForm] = useState({
@@ -43,7 +44,8 @@ export default function NewCoursePage() {
     published: true,
     lessons: "0",
     introductionUrl: "",
-    gumroadUrl: ""
+    gumroadUrl: "",
+    prerequisiteCourseId: ""
   })
 
   const [features, setFeatures] = useState<string[]>([])
@@ -55,14 +57,21 @@ export default function NewCoursePage() {
   }, [user, profile, loading, router])
 
   useEffect(() => {
-    async function loadPlans() {
-      const { data } = await supabase
-        .from('subscription_plans')
-        .select('*')
-        .order('price_usd', { ascending: true })
-      if (data) setPlans(data)
+    async function loadOptions() {
+      const [plansRes, coursesRes] = await Promise.all([
+        supabase
+          .from('subscription_plans')
+          .select('*')
+          .order('price_usd', { ascending: true }),
+        supabase
+          .from('courses')
+          .select('course_id, title')
+          .order('title', { ascending: true }),
+      ])
+      if (plansRes.data) setPlans(plansRes.data)
+      if (coursesRes.data) setAllCourses(coursesRes.data)
     }
-    loadPlans()
+    loadOptions()
   }, [supabase])
 
   const handleAddFeature = () => {
@@ -162,7 +171,7 @@ export default function NewCoursePage() {
     const requiredPlanId = courseForm.requiredPlanId ? parseInt(courseForm.requiredPlanId) : null
     const difficultyVal = courseForm.level.toLowerCase().trim()
     
-    const payload = {
+    const payload: Record<string, any> = {
       title: courseForm.title.trim(),
       slug: courseSlug,
       description: courseForm.description,
@@ -178,16 +187,18 @@ export default function NewCoursePage() {
       lessons: parseInt(courseForm.lessons) || 0,
       features: features.map(f => f.trim()).filter(Boolean),
       introduction_url: courseForm.introductionUrl.trim() || null,
-      gumroad_url: courseForm.gumroadUrl.trim() || null
+      gumroad_url: courseForm.gumroadUrl.trim() || null,
+      prerequisite_course_id: courseForm.prerequisiteCourseId.trim() || null
     }
 
     try {
-      let { error } = await supabase
+      const { error } = await supabase
         .from('courses')
         .insert(payload)
 
-      if (error && error.message?.includes('gumroad_url')) {
-        delete (payload as any).gumroad_url
+      if (error && (error.message?.includes('gumroad_url') || error.message?.includes('prerequisite_course_id'))) {
+        if (error.message.includes('gumroad_url')) delete payload.gumroad_url
+        if (error.message.includes('prerequisite_course_id')) delete payload.prerequisite_course_id
         const retry = await supabase.from('courses').insert(payload)
         if (retry.error) throw retry.error
       } else if (error) {
@@ -389,6 +400,29 @@ export default function NewCoursePage() {
                 <option value="published">Published (visible to students)</option>
                 <option value="draft">Draft (hidden)</option>
               </select>
+            </div>
+
+            {/* Prerequisite Course (Optional) */}
+            <div className="md:col-span-2">
+              <label htmlFor="new-prerequisite-course-select" className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+                Prerequisite Course (Optional)
+              </label>
+              <select
+                id="new-prerequisite-course-select"
+                value={courseForm.prerequisiteCourseId}
+                onChange={(e) => setCourseForm({ ...courseForm, prerequisiteCourseId: e.target.value })}
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+              >
+                <option value="">None (Open on purchase)</option>
+                {allCourses.map((c) => (
+                  <option key={c.course_id} value={c.course_id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[10px] text-zinc-500 mt-1">
+                Leave empty to keep this standalone course open on purchase.
+              </p>
             </div>
 
             {/* International / Gumroad Checkout URL */}

@@ -125,4 +125,26 @@ describe('evaluateCourseProgression (lib/gamification/progression.ts)', () => {
     expect(findModuleForLesson(unsorted, 'legacy-unassigned')?.moduleId).toBe('m1')
     expect(findModuleForLesson([], 'legacy-unassigned')).toBeNull()
   })
+
+  it('rejects unknown or unpublished module IDs once published modules exist and reports active-chapter status', () => {
+    const res = evaluateCourseProgression({
+      courseId: 'c1',
+      modules: baseModules,
+      completedLessonIds: new Set(['l1']),
+      submittedExerciseIds: new Set(),
+      passedQuizModuleIds: new Set(),
+      isStaffOrBypass: false,
+    })
+
+    expect(isModuleUnlocked(res, 'draft-or-unknown-id')).toBe(false)
+    expect(res.modules[0]).toMatchObject({
+      lessonCount: 1,
+      completedLessonCount: 1,
+      exerciseCount: 1,
+      submittedExerciseCount: 0,
+      hasPublishedQuiz: true,
+      quizPassed: false,
+    })
+    expect(res.modules[0].ownMissingRequirements.map((r) => r.type)).toEqual(['exercise', 'quiz'])
+  })
 })

@@ -3,14 +3,23 @@ import { wouldCreatePrerequisiteCycle } from '@/lib/gamification/prerequisite'
 import { validateAdminQuizPayload } from '@/lib/gamification/quiz'
 
 const MODULE_ID = '44444444-4444-4444-8444-444444444444'
+const COURSE_A_ID = '11111111-1111-4111-8111-111111111111'
+const COURSE_B_ID = '22222222-2222-4222-8222-222222222222'
 
 const mockGetUser = vi.fn()
 const mockFrom = vi.fn()
+const mockServiceFrom = vi.fn()
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
     auth: { getUser: mockGetUser },
     from: mockFrom,
+  })),
+}))
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: vi.fn(() => ({
+    from: mockServiceFrom,
   })),
 }))
 
@@ -124,6 +133,15 @@ describe('validateAdminQuizPayload (lib/gamification/quiz.ts)', () => {
         questions_json: [{ ...validQuestion, correctIndex: 3 }],
       }).ok
     ).toBe(false)
+    expect(
+      validateAdminQuizPayload({
+        ...base,
+        questions_json: [
+          { ...validQuestion, id: 'dup-id' },
+          { ...validQuestion, id: 'dup-id' },
+        ],
+      }).ok
+    ).toBe(false)
   })
 })
 
@@ -151,5 +169,43 @@ describe('Admin quizzes API authorization', () => {
 
     const delRes = await DELETE(new Request(`http://localhost/api/admin/quizzes?moduleId=${MODULE_ID}`, { method: 'DELETE' }))
     expect(delRes.status).toBe(403)
+  })
+
+  it('rejects non-admin (403) and circular chains (400) on PUT /api/admin/courses/prerequisite', async () => {
+    const { PUT } = await import('@/app/api/admin/courses/prerequisite/route')
+
+    const forbiddenRes = await PUT(
+      new Request('http://localhost/api/admin/courses/prerequisite', {
+        method: 'PUT',
+        body: JSON.stringify({ course_id: COURSE_A_ID, prerequisite_course_id: COURSE_B_ID }),
+      })
+    )
+    expect(forbiddenRes.status).toBe(403)
+
+    mockGetUser.mockResolvedValueOnce({ data: { user: { id: 'admin-1' } }, error: null })
+    mockFrom.mockReturnValueOnce({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          maybeSingle: vi.fn(async () => ({ data: { role: 'admin' }, error: null })),
+        })),
+      })),
+    })
+    mockServiceFrom.mockReturnValueOnce({
+      select: vi.fn(async () => ({
+        data: [
+          { course_id: COURSE_A_ID, prerequisite_course_id: null },
+          { course_id: COURSE_B_ID, prerequisite_course_id: COURSE_A_ID },
+        ],
+        error: null,
+      })),
+    })
+
+    const cycleRes = await PUT(
+      new Request('http://localhost/api/admin/courses/prerequisite', {
+        method: 'PUT',
+        body: JSON.stringify({ course_id: COURSE_A_ID, prerequisite_course_id: COURSE_B_ID }),
+      })
+    )
+    expect(cycleRes.status).toBe(400)
   })
 })

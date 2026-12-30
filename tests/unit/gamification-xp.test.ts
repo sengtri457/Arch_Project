@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
+  AUTO_RESCUED_EXERCISE_PROMPT,
   awardXpEvent,
   detectNewlyUnlockedModuleId,
   getStudentGamificationSummary,
@@ -180,19 +181,98 @@ describe('XP service (lib/gamification/xp-service.ts)', () => {
       prerequisiteCourse: null,
       courseCompleted: false,
       modules: [
-        { moduleId: MODULE_1_ID, title: 'Ch 1', orderIndex: 1, unlocked: true, completed: false, missingRequirements: [] },
-        { moduleId: MODULE_2_ID, title: 'Ch 2', orderIndex: 2, unlocked: false, completed: false, missingRequirements: [] },
+        { moduleId: MODULE_1_ID, title: 'Ch 1', orderIndex: 1, unlocked: true, completed: false, missingRequirements: [], ownMissingRequirements: [], lessonCount: 1, completedLessonCount: 0, exerciseCount: 0, submittedExerciseCount: 0, hasPublishedQuiz: false, quizPassed: true },
+        { moduleId: MODULE_2_ID, title: 'Ch 2', orderIndex: 2, unlocked: false, completed: false, missingRequirements: [], ownMissingRequirements: [], lessonCount: 1, completedLessonCount: 0, exerciseCount: 0, submittedExerciseCount: 0, hasPublishedQuiz: false, quizPassed: true },
       ],
     }
     const after: CourseProgressionResult = {
       ...before,
       modules: [
-        { ...before.modules[0], completed: true },
+        { ...before.modules[0], completed: true, completedLessonCount: 1 },
         { ...before.modules[1], unlocked: true },
       ],
     }
     expect(detectNewlyUnlockedModuleId(before, after, MODULE_1_ID)).toBe(MODULE_2_ID)
     expect(detectNewlyUnlockedModuleId(after, after, MODULE_1_ID)).toBeNull()
+  })
+
+  it('skips draft module lessons and ignores student auto-rescued exercises', async () => {
+    const tables: Record<string, any[]> = {
+      courses: [{ course_id: COURSE_ID, slug: 'd5-masterclass', title: 'D5 Masterclass', prerequisite_course_id: null }],
+      course_modules: [
+        { module_id: MODULE_1_ID, title: 'Chapter 1', order_index: 1 },
+        { module_id: MODULE_2_ID, title: 'Chapter 2', order_index: 2 },
+      ],
+      lessons: [
+        { lesson_id: LESSON_ID, module_id: MODULE_1_ID, order_index: 1 },
+        { lesson_id: 'draft-lesson-id', module_id: 'unpublished-mod-id', order_index: 2 },
+      ],
+      lesson_progress: [{ lesson_id: LESSON_ID }],
+      exercises: [
+        { exercise_id: 'auto-ex', lesson_id: LESSON_ID, brief_prompt: AUTO_RESCUED_EXERCISE_PROMPT },
+      ],
+      exercise_submissions: [],
+      module_quizzes: [],
+      quiz_attempts: [],
+    }
+    const client = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: () => builder,
+          eq: () => builder,
+          in: () => builder,
+          order: () => Promise.resolve({ data: tables[table] || [], error: null }),
+          maybeSingle: () => Promise.resolve({ data: (tables[table] || [])[0] ?? null, error: null }),
+          then: (onFulfilled: any, onRejected: any) =>
+            Promise.resolve({ data: tables[table] || [], error: null }).then(onFulfilled, onRejected),
+        }
+        return builder
+      }),
+    } as any
+
+    const progression = await loadCourseProgression(client, {
+      studentId: STUDENT_ID,
+      courseIdOrSlug: COURSE_ID,
+      isStaffOrBypass: false,
+    })
+
+    expect(progression.modules[0].lessonCount).toBe(1)
+    expect(progression.modules[0].exerciseCount).toBe(0)
+    expect(progression.modules[0].completed).toBe(true)
+    expect(progression.modules[1].unlocked).toBe(true)
+  })
+
+  it('paginates xp_events past 1000 rows in getStudentGamificationSummary', async () => {
+    const nowIso = new Date().toISOString()
+    const firstPage = Array.from({ length: 1000 }, (_, i) => ({
+      event_id: `ev-${i}`,
+      event_type: 'lesson_completed',
+      source_id: `l-${i}`,
+      xp_amount: 1,
+      created_at: nowIso,
+    }))
+    const secondPage = [
+      { event_id: 'ev-1000', event_type: 'quiz_passed', source_id: 'm-1', xp_amount: 50, created_at: nowIso },
+    ]
+    const rangeSpy = vi
+      .fn()
+      .mockResolvedValueOnce({ data: firstPage, error: null })
+      .mockResolvedValueOnce({ data: secondPage, error: null })
+
+    const pagedClient = {
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: () => ({
+            order: () => ({ range: rangeSpy }),
+          }),
+        }),
+      })),
+    } as any
+
+    const summary = await getStudentGamificationSummary(pagedClient, STUDENT_ID)
+    expect(rangeSpy).toHaveBeenCalledTimes(2)
+    expect(summary.rank.totalXp).toBe(1050)
+    expect(summary.recentEvents).toHaveLength(10)
   })
 })
 
@@ -242,31 +322,11 @@ describe('Gamification API auth and anti-spoof guards', () => {
     expect(res.status).toBe(403)
   })
 
-  it('never awards XP when /api/classroom/progress is called with spoofed body.userId and no session', async () => {
+  it('rejects unauthenticated /api/classroom/progress spoofed body.userId with 401 and no writes', async () => {
     mockGetUser.mockResolvedValueOnce({ data: { user: null }, error: null })
-    const xpUpsertSpy = vi.fn()
+    const upsertSpy = vi.fn()
     mockServiceClient.mockReturnValue({
-      from: vi.fn((table: string) => {
-        if (table === 'xp_events') {
-          return { upsert: xpUpsertSpy }
-        }
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              maybeSingle: vi.fn(async () => ({
-                data: { lesson_id: LESSON_ID, course_id: COURSE_ID, module_id: MODULE_1_ID },
-                error: null,
-              })),
-            })),
-          })),
-          upsert: vi.fn(() => ({
-            select: vi.fn(async () => ({
-              data: [{ lesson_id: LESSON_ID, is_completed: true }],
-              error: null,
-            })),
-          })),
-        }
-      }),
+      from: vi.fn(() => ({ upsert: upsertSpy })),
     })
 
     const { POST } = await import('@/app/api/classroom/progress/route')
@@ -283,9 +343,138 @@ describe('Gamification API auth and anti-spoof guards', () => {
         }),
       })
     )
-    const json = await res.json()
-    expect(res.status).toBe(200)
-    expect(json.xpAwarded).toBe(0)
-    expect(xpUpsertSpy).not.toHaveBeenCalled()
+    expect(res.status).toBe(401)
+    expect(upsertSpy).not.toHaveBeenCalled()
+  })
+
+  it('rejects /api/classroom/progress for unenrolled course (403) and locked chapter (403 MODULE_LOCKED)', async () => {
+    const createClientFor = (enrolled: boolean, chapter1Done: boolean) => {
+      const lessonInMod2 = '77777777-7777-4777-8777-777777777777'
+      const tables: Record<string, any[]> = {
+        courses: [{ course_id: COURSE_ID, slug: 'd5-masterclass', title: 'D5 Masterclass', required_plan_id: null, prerequisite_course_id: null }],
+        profiles: [{ role: 'student' }],
+        course_enrollments: enrolled ? [{ status: 'active' }] : [],
+        course_modules: [
+          { module_id: MODULE_1_ID, title: 'Ch 1', order_index: 1 },
+          { module_id: MODULE_2_ID, title: 'Ch 2', order_index: 2 },
+        ],
+        lessons: [
+          { lesson_id: LESSON_ID, course_id: COURSE_ID, module_id: MODULE_1_ID, order_index: 1, is_preview: false },
+          { lesson_id: lessonInMod2, course_id: COURSE_ID, module_id: MODULE_2_ID, order_index: 2, is_preview: false },
+        ],
+        lesson_progress: chapter1Done ? [{ lesson_id: LESSON_ID }] : [],
+        exercises: [],
+        module_quizzes: [],
+      }
+      return {
+        from: vi.fn((table: string) => {
+          const filters: Record<string, any> = {}
+          const builder: any = {
+            select: () => builder,
+            eq: (col: string, val: any) => {
+              filters[col] = val
+              return builder
+            },
+            in: () => builder,
+            order: () => Promise.resolve({ data: tables[table] || [], error: null }),
+            maybeSingle: () => {
+              const rows = tables[table] || []
+              const match = table === 'lessons' && filters.lesson_id
+                ? rows.find((r) => r.lesson_id === filters.lesson_id) ?? null
+                : rows[0] ?? null
+              return Promise.resolve({ data: match, error: null })
+            },
+            then: (onFulfilled: any, onRejected: any) =>
+              Promise.resolve({ data: tables[table] || [], error: null }).then(onFulfilled, onRejected),
+          }
+          return builder
+        }),
+      }
+    }
+
+    const { POST } = await import('@/app/api/classroom/progress/route')
+
+    mockGetUser.mockResolvedValueOnce({ data: { user: { id: STUDENT_ID, email: 'student@example.com' } }, error: null })
+    mockServiceClient.mockReturnValueOnce(createClientFor(false, false))
+    const unenrolledRes = await POST(
+      new Request('http://localhost/api/classroom/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId: COURSE_ID, lessonId: '77777777-7777-4777-8777-777777777777', watchedSeconds: 100, isCompleted: true }),
+      })
+    )
+    expect(unenrolledRes.status).toBe(403)
+
+    mockGetUser.mockResolvedValueOnce({ data: { user: { id: STUDENT_ID, email: 'student@example.com' } }, error: null })
+    mockServiceClient.mockReturnValueOnce(createClientFor(true, false))
+    const lockedRes = await POST(
+      new Request('http://localhost/api/classroom/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId: COURSE_ID, lessonId: '77777777-7777-4777-8777-777777777777', watchedSeconds: 100, isCompleted: true }),
+      })
+    )
+    expect(lockedRes.status).toBe(403)
+    expect((await lockedRes.json()).code).toBe('MODULE_LOCKED')
+  })
+
+  it('rejects /api/classroom/exercises/submit for locked chapter with 403 MODULE_LOCKED', async () => {
+    const exerciseUuid = '99999999-9999-4999-8999-999999999999'
+    const lockedLessonUuid = '77777777-7777-4777-8777-777777777777'
+    const tables: Record<string, any[]> = {
+      exercises: [{ exercise_id: exerciseUuid, lesson_id: lockedLessonUuid }],
+      courses: [{ course_id: COURSE_ID, slug: 'd5-masterclass', title: 'D5 Masterclass', required_plan_id: null, prerequisite_course_id: null }],
+      profiles: [{ role: 'student' }],
+      course_enrollments: [{ status: 'active' }],
+      course_modules: [
+        { module_id: MODULE_1_ID, title: 'Ch 1', order_index: 1 },
+        { module_id: MODULE_2_ID, title: 'Ch 2', order_index: 2 },
+      ],
+      lessons: [
+        { lesson_id: LESSON_ID, course_id: COURSE_ID, module_id: MODULE_1_ID, order_index: 1 },
+        { lesson_id: lockedLessonUuid, course_id: COURSE_ID, module_id: MODULE_2_ID, order_index: 2 },
+      ],
+      lesson_progress: [],
+      module_quizzes: [],
+    }
+    const insertSpy = vi.fn()
+    mockGetUser.mockResolvedValueOnce({ data: { user: { id: STUDENT_ID, email: 'student@example.com' } }, error: null })
+    mockServiceClient.mockReturnValueOnce({
+      from: vi.fn((table: string) => {
+        const filters: Record<string, any> = {}
+        const builder: any = {
+          select: () => builder,
+          eq: (col: string, val: any) => {
+            filters[col] = val
+            return builder
+          },
+          in: () => builder,
+          order: () => Promise.resolve({ data: tables[table] || [], error: null }),
+          insert: insertSpy,
+          maybeSingle: () => {
+            const rows = tables[table] || []
+            const match = table === 'lessons' && filters.lesson_id
+              ? rows.find((r) => r.lesson_id === filters.lesson_id) ?? null
+              : rows[0] ?? null
+            return Promise.resolve({ data: match, error: null })
+          },
+          then: (onFulfilled: any, onRejected: any) =>
+            Promise.resolve({ data: tables[table] || [], error: null }).then(onFulfilled, onRejected),
+        }
+        return builder
+      }),
+    })
+
+    const { POST } = await import('@/app/api/classroom/exercises/submit/route')
+    const res = await POST(
+      new Request('http://localhost/api/classroom/exercises/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exerciseId: exerciseUuid, files: [{ url: 'https://example.com/render.png' }] }),
+      })
+    )
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('MODULE_LOCKED')
+    expect(insertSpy).not.toHaveBeenCalled()
   })
 })
