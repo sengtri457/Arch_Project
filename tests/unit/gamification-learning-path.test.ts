@@ -6,6 +6,7 @@ import {
   buildLearningPathUnits,
   computeTodayXpInPhnomPenh,
   DAILY_XP_GOAL,
+  extractStageWatermark,
   getPopoverSide,
 } from "@/lib/gamification/learning-path"
 import type { CourseModule } from "@/lib/courses-data"
@@ -286,6 +287,44 @@ describe("buildLearningPathUnits", () => {
     expect(getPopoverSide(0)).toBe("right")
     expect(getPopoverSide(46)).toBe("left")
     expect(getPopoverSide(72)).toBe("left")
+  })
+
+  it("populates etched architectural nodeCodes and extracts stage watermarks", () => {
+    const model = buildLearningPathUnits({
+      slug: "d5-masterclass",
+      modules: baseModules,
+      progression: baseProgression,
+      completedLessonIds: new Set(),
+      hasAccess: true,
+      isAuthenticated: true,
+      isStaffOrAdmin: false,
+    })
+
+    expect(model.units[0].nodes.map((n) => n.nodeCode)).toEqual([
+      "01.1",
+      "01.2",
+      "01.LAB",
+      "01.QZ",
+      "EL+01",
+    ])
+    expect(model.units[1].nodes.map((n) => n.nodeCode)).toEqual(["02.1", "EL+02"])
+
+    expect(extractStageWatermark("Module 01-Introduction", 1)).toEqual({
+      num: "01",
+      word: "INTRODUCTION",
+    })
+    expect(extractStageWatermark("04. Materials & Reflections", 4)).toEqual({
+      num: "04",
+      word: "MATERIALS",
+    })
+    expect(extractStageWatermark("Lighting Foundations", 2)).toEqual({
+      num: "02",
+      word: "LIGHTING",
+    })
+    expect(extractStageWatermark("03 - 123", 3)).toEqual({
+      num: "03",
+      word: "STAGE",
+    })
   })
 })
 
