@@ -82,8 +82,8 @@ function progressionState(ch2Unlocked: boolean, ch1Unlocked = true): CourseProgr
     prerequisiteCourse: null,
     courseCompleted: false,
     modules: [
-      { moduleId: MODULE_1_ID, title: 'Ch 1', orderIndex: 1, unlocked: ch1Unlocked, completed: ch2Unlocked, missingRequirements: [] },
-      { moduleId: MODULE_2_ID, title: 'Ch 2', orderIndex: 2, unlocked: ch2Unlocked, completed: false, missingRequirements: [] },
+      { moduleId: MODULE_1_ID, title: 'Ch 1', orderIndex: 1, unlocked: ch1Unlocked, completed: ch2Unlocked, missingRequirements: [], ownMissingRequirements: [], lessonCount: 1, completedLessonCount: 1, exerciseCount: 0, submittedExerciseCount: 0, hasPublishedQuiz: true, quizPassed: ch2Unlocked },
+      { moduleId: MODULE_2_ID, title: 'Ch 2', orderIndex: 2, unlocked: ch2Unlocked, completed: false, missingRequirements: [], ownMissingRequirements: [], lessonCount: 1, completedLessonCount: 0, exerciseCount: 0, submittedExerciseCount: 0, hasPublishedQuiz: false, quizPassed: true },
     ],
   }
 }
@@ -229,5 +229,35 @@ describe('Student quiz API routes', () => {
     expect(retryJson.passed).toBe(true)
     expect(retryJson.xpAwarded).toBe(0)
     expect(retryJson.nextModuleUnlocked).toBe(false)
+  })
+
+  it('returns 404 for unpublished modules requested by students on GET and POST', async () => {
+    mockModuleRow.mockReturnValue({ module_id: MODULE_1_ID, course_id: COURSE_ID, title: 'Draft', is_published: false })
+    const { GET } = await import('@/app/api/quizzes/[moduleId]/route')
+    const getRes = await GET(new Request('http://localhost'), { params: Promise.resolve({ moduleId: MODULE_1_ID }) })
+    expect(getRes.status).toBe(404)
+
+    const { POST } = await import('@/app/api/quizzes/[moduleId]/submit/route')
+    const postRes = await POST(
+      new Request('http://localhost', { method: 'POST', body: JSON.stringify({ answers: [1, 1, 0] }) }),
+      { params: Promise.resolve({ moduleId: MODULE_1_ID }) }
+    )
+    expect(postRes.status).toBe(404)
+  })
+
+  it('rate-limits rapid POST /api/quizzes/[moduleId]/submit calls with 429', async () => {
+    const rateLimitedUser = 'rate-limit-student-id'
+    mockGetUser.mockResolvedValue({ data: { user: { id: rateLimitedUser, email: 'rl@example.com' } }, error: null })
+    const { POST } = await import('@/app/api/quizzes/[moduleId]/submit/route')
+
+    let lastStatus = 200
+    for (let i = 0; i < 21; i++) {
+      const res = await POST(
+        new Request('http://localhost', { method: 'POST', body: JSON.stringify({ answers: [0, 0, 0] }) }),
+        { params: Promise.resolve({ moduleId: MODULE_1_ID }) }
+      )
+      lastStatus = res.status
+    }
+    expect(lastStatus).toBe(429)
   })
 })

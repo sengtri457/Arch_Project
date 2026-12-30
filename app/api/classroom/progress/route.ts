@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { resolveCourseUuid, resolveLessonId } from '@/lib/courses-data'
+import { isModuleUnlocked } from '@/lib/gamification/progression'
+import { checkStudentCourseEntitlement } from '@/lib/gamification/server-access'
 import { XP_REWARDS } from '@/lib/gamification/types'
 import {
   awardXpEvent,
@@ -54,12 +56,10 @@ export async function POST(request: Request) {
     }
 
     const { data: { user } } = await supabase.auth.getUser()
-    const isAuthenticatedSession = Boolean(user?.id)
-    const studentId = user?.id || body.userId
-
-    if (!studentId || !isUUID(studentId)) {
-      return NextResponse.json({ error: 'Valid authenticated student ID required' }, { status: 401 })
+    if (!user?.id || !isUUID(user.id)) {
+      return NextResponse.json({ error: 'Valid authenticated session required' }, { status: 401 })
     }
+    const studentId = user.id
 
     const rawCourseId = String(body.courseId || '').trim()
     const rawLessonId = String(body.lessonId || '').trim()
@@ -113,10 +113,9 @@ export async function POST(request: Request) {
       }, { status: 400 })
     }
 
-    // 3. Ensure lesson exists or associate properly
     const { data: existingLesson } = await serviceSupabase
       .from('lessons')
-      .select('lesson_id, course_id, module_id')
+      .select('lesson_id, course_id, module_id, is_preview')
       .eq('lesson_id', resolvedLessonId)
       .maybeSingle()
 
@@ -125,18 +124,46 @@ export async function POST(request: Request) {
       resolvedCourseId = existingLesson.course_id
     }
 
-    // Load progression before upsert only for authenticated sessions so XP cannot be spoofed via body.userId.
-    const shouldEvaluateXp = isAuthenticatedSession && isCompleted
-    let beforeProgression = null
-    if (shouldEvaluateXp && user?.id) {
-      try {
-        beforeProgression = await loadCourseProgression(serviceSupabase, {
-          studentId: user.id,
-          courseIdOrSlug: resolvedCourseId,
-          isStaffOrBypass: false,
-        })
-      } catch (err) {
-        console.warn('[Classroom Progress API] Pre-progression load skipped:', err)
+    const isPreviewLesson = Boolean(existingLesson?.is_preview)
+    const entitlement = await checkStudentCourseEntitlement(
+      serviceSupabase,
+      user,
+      resolvedCourseId
+    )
+    if (!isPreviewLesson && !entitlement.hasAccess) {
+      return NextResponse.json({ error: 'Course access required' }, { status: 403 })
+    }
+
+    const beforeProgression = await loadCourseProgression(serviceSupabase, {
+      studentId: user.id,
+      courseIdOrSlug: resolvedCourseId,
+      isStaffOrBypass: entitlement.isStaffOrBypass,
+    })
+
+    if (!isPreviewLesson && !entitlement.isStaffOrBypass) {
+      if (beforeProgression.prerequisiteLocked) {
+        return NextResponse.json(
+          {
+            error: 'Complete prerequisite course first',
+            code: 'COURSE_PREREQUISITE_LOCKED',
+            prerequisiteCourse: beforeProgression.prerequisiteCourse,
+          },
+          { status: 403 }
+        )
+      }
+
+      const unlocked = existingLesson?.module_id
+        ? isModuleUnlocked(beforeProgression, existingLesson.module_id)
+        : (beforeProgression.modules[0]?.unlocked ?? true)
+
+      if (!unlocked) {
+        return NextResponse.json(
+          {
+            error: 'Complete previous chapter requirements to unlock',
+            code: 'MODULE_LOCKED',
+          },
+          { status: 403 }
+        )
       }
     }
 
@@ -167,7 +194,7 @@ export async function POST(request: Request) {
     let xpAwarded = 0
     let unlockedNextModuleId: string | null = null
 
-    if (shouldEvaluateXp && user?.id) {
+    if (isCompleted) {
       const lessonAward = await awardXpEvent(serviceSupabase, {
         studentId: user.id,
         eventType: 'lesson_completed',
@@ -181,7 +208,7 @@ export async function POST(request: Request) {
         const afterProgression = await loadCourseProgression(serviceSupabase, {
           studentId: user.id,
           courseIdOrSlug: resolvedCourseId,
-          isStaffOrBypass: false,
+          isStaffOrBypass: entitlement.isStaffOrBypass,
         })
         if (afterProgression.courseCompleted) {
           const courseAward = await awardXpEvent(serviceSupabase, {

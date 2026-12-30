@@ -58,7 +58,7 @@ function buildLockedModuleProgression(): CourseProgressionResult {
     prerequisiteCourse: null,
     courseCompleted: false,
     modules: [
-      { moduleId: MODULE_1_ID, title: 'Chapter 1', orderIndex: 1, unlocked: true, completed: false, missingRequirements: [] },
+      { moduleId: MODULE_1_ID, title: 'Chapter 1', orderIndex: 1, unlocked: true, completed: false, missingRequirements: [], ownMissingRequirements: [{ type: 'quiz', label: 'Pass the Chapter 1 quiz', targetId: MODULE_1_ID }], lessonCount: 1, completedLessonCount: 1, exerciseCount: 0, submittedExerciseCount: 0, hasPublishedQuiz: true, quizPassed: false },
       {
         moduleId: MODULE_2_ID,
         title: 'Chapter 2',
@@ -66,6 +66,13 @@ function buildLockedModuleProgression(): CourseProgressionResult {
         unlocked: false,
         completed: false,
         missingRequirements: [{ type: 'quiz', label: 'Pass the Chapter 1 quiz', targetId: MODULE_1_ID }],
+        ownMissingRequirements: [],
+        lessonCount: 1,
+        completedLessonCount: 0,
+        exerciseCount: 0,
+        submittedExerciseCount: 0,
+        hasPublishedQuiz: false,
+        quizPassed: true,
       },
     ],
   }
@@ -135,6 +142,13 @@ describe('Video delivery lock gate (GET /api/lessons/[lessonId]/video)', () => {
           missingRequirements: [
             { type: 'prerequisite_course', label: 'Complete D5 Level 1 to unlock this course', targetId: 'd5-level-1' },
           ],
+          ownMissingRequirements: [],
+          lessonCount: 1,
+          completedLessonCount: 0,
+          exerciseCount: 0,
+          submittedExerciseCount: 0,
+          hasPublishedQuiz: false,
+          quizPassed: true,
         },
       ],
     })

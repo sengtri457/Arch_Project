@@ -101,6 +101,13 @@ export function evaluateCourseProgression(input: EvaluateProgressionInput): Cour
       unlocked,
       completed,
       missingRequirements: missingToUnlock,
+      ownMissingRequirements: ownMissing,
+      lessonCount: mod.lessonIds.length,
+      completedLessonCount: mod.lessonIds.filter((id) => input.completedLessonIds.has(id)).length,
+      exerciseCount: mod.exerciseIds.length,
+      submittedExerciseCount: mod.exerciseIds.filter((id) => input.submittedExerciseIds.has(id)).length,
+      hasPublishedQuiz: mod.hasPublishedQuiz,
+      quizPassed: !mod.hasPublishedQuiz || input.passedQuizModuleIds.has(mod.moduleId),
     })
 
     if (chainComplete && !completed) {
@@ -121,9 +128,11 @@ export function evaluateCourseProgression(input: EvaluateProgressionInput): Cour
 }
 
 export function isModuleUnlocked(result: CourseProgressionResult, moduleId: string): boolean {
+  if (result.prerequisiteLocked) return false
   const found = result.modules.find((m) => m.moduleId === moduleId)
-  if (!found) return !result.prerequisiteLocked
-  return found.unlocked
+  if (found) return found.unlocked
+  // Reject unknown or unpublished module IDs once a course has published modules.
+  return result.modules.length === 0
 }
 
 export function findModuleForLesson(

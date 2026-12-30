@@ -7,7 +7,8 @@ import { createClient } from "@supabase/supabase-js"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
 import { getMediaUrl } from "@/lib/utils"
-import { Lock, PlayCircle, Clock, BarChart3, User, BookOpen, ArrowLeft, CheckCircle2 } from "lucide-react"
+import { PlayCircle, Clock, User, BookOpen, ArrowLeft } from "lucide-react"
+import { CourseModulesOverviewGrid } from "@/components/gamification/CourseModulesOverviewGrid"
 import { courses as mockCourses, d5Modules, getLessonCoverImage, CourseModule } from "@/lib/courses-data"
 
 interface PageProps {
@@ -152,71 +153,11 @@ export default async function CourseModulesOverviewPage({ params }: PageProps) {
             </span>
           </div>
 
-          {modules.length === 0 ? (
-            <div className="text-center py-16 bg-zinc-900/30 border border-zinc-800 rounded-2xl text-zinc-500 text-sm">
-              No modules published for this course yet.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {modules.map((mod, idx) => {
-                const coverUrl = getLessonCoverImage(slug, mod, idx)
-                const moduleNum = mod.module_number || `Module ${String(mod.order_index || idx + 1).padStart(2, '0')}`
-
-                return (
-                  <div
-                    key={mod.module_id || idx}
-                    className="bg-zinc-900/40 border border-zinc-800/80 hover:border-zinc-700/90 rounded-2xl overflow-hidden transition-all duration-300 flex flex-col group"
-                  >
-                    {/* Module Cover Image */}
-                    <div className="aspect-video w-full bg-black/60 relative overflow-hidden">
-                      <img
-                        src={getMediaUrl(coverUrl)}
-                        alt={mod.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
-
-                      <span className="absolute top-3 left-3 text-xs uppercase font-bold tracking-wider px-2.5 py-1 rounded bg-[#9ACD32] text-black shadow-md font-mono">
-                        {moduleNum}
-                      </span>
-
-                      <span className="absolute bottom-3 right-3 text-xs font-bold font-mono text-zinc-200 bg-black/70 px-2.5 py-1 rounded backdrop-blur-sm">
-                        {mod.duration_minutes || 0}m Total
-                      </span>
-                    </div>
-
-                    {/* Module Info */}
-                    <div className="p-6 flex-grow flex flex-col justify-between space-y-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-                          <span>{mod.lessons?.length || 0} Lessons Included</span>
-                          {mod.is_preview && <span className="text-blue-400 font-semibold">Includes Free Preview</span>}
-                        </div>
-                        <h3 className="text-xl font-bold text-white group-hover:text-[#9ACD32] transition-colors">
-                          {mod.title}
-                        </h3>
-                        {mod.description && (
-                          <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                            {mod.description}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="pt-2">
-                        <Link
-                          href={`/courses/${slug}/modules/${mod.module_id}`}
-                          className="w-full text-xs font-bold py-3 px-4 rounded-xl border border-[#9ACD32]/40 bg-[#9ACD32]/10 text-[#9ACD32] hover:bg-[#9ACD32] hover:text-black transition-all duration-300 flex items-center justify-center gap-2 shadow-sm"
-                        >
-                          <span>Explore Module & Lessons</span>
-                          <PlayCircle className="w-4 h-4" />
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+          <CourseModulesOverviewGrid
+            slug={slug}
+            courseId={course.course_id}
+            modules={modules}
+          />
         </section>
       </div>
 

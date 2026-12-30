@@ -41,7 +41,7 @@ export async function GET(
     const serviceSupabase = getServiceClient()
     const { data: moduleRow, error: modErr } = await serviceSupabase
       .from('course_modules')
-      .select('module_id, course_id, title')
+      .select('module_id, course_id, title, is_published')
       .eq('module_id', moduleId)
       .maybeSingle()
 
@@ -61,6 +61,13 @@ export async function GET(
       return NextResponse.json(
         { error: 'Course access required' },
         { status: 403, headers: NO_STORE_HEADERS }
+      )
+    }
+
+    if (moduleRow.is_published === false && !entitlement.isStaffOrBypass) {
+      return NextResponse.json(
+        { error: 'Module not found' },
+        { status: 404, headers: NO_STORE_HEADERS }
       )
     }
 

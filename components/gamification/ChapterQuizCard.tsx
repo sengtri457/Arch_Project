@@ -97,7 +97,9 @@ export function ChapterQuizCard({
   }
 
   const statusLabel = hasPassed
-    ? `Passed (+${quiz.xpReward} XP)`
+    ? quiz.xpReward > 0
+      ? `Passed (+${quiz.xpReward} XP)`
+      : "Passed"
     : summary && summary.attemptCount > 0 && summary.bestScorePct !== null
     ? `Retry: Best ${summary.bestScorePct}%`
     : "Not Started"

@@ -35,6 +35,7 @@ import { LessonComments } from "@/components/lesson-comments"
 import { LessonResourceDrawer } from "@/components/lesson-resource-drawer"
 import { CourseModulesAccordionSidebar } from "@/components/course-modules-accordion-sidebar"
 import { ChapterQuizCard } from "@/components/gamification/ChapterQuizCard"
+import { StageQuestBar, resolveRequiredChapterHref } from "@/components/gamification/StageQuestBar"
 import { UnlockCelebrationBanner } from "@/components/gamification/UnlockCelebrationBanner"
 import type { MissingRequirement, ModuleProgressionStatus, QuizSubmitResult } from "@/lib/gamification/types"
 import { d5Modules, getLessonCoverImage, resolveLessonId, resolveCourseUuid } from "@/lib/courses-data"
@@ -159,10 +160,8 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
     ? progression?.modules.find((m) => m.moduleId === activeModuleId) ?? null
     : null
   const isActiveModuleUnlocked = activeModuleProgression ? activeModuleProgression.unlocked : true
-  const activeModuleLessons: any[] = activeSidebarModule?.lessons || []
-  const activeModuleCompletedLessons = activeModuleLessons.filter((l: any) =>
-    progressList.some((p: any) => (p.lesson_id === l.lesson_id || l.id === p.lesson_id) && p.is_completed)
-  ).length
+  const canViewLessonBody = isActiveModuleUnlocked || Boolean(currentLesson?.is_preview)
+  const [isTogglingComplete, setIsTogglingComplete] = useState(false)
 
   const [celebration, setCelebration] = useState<{
     xpAwarded: number
@@ -257,7 +256,9 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
             .select("status, score, instructor_feedback")
             .eq("exercise_id", activeExercise.exercise_id)
             .eq("student_id", userId)
-            .single()
+            .order("submitted_at", { ascending: false })
+            .limit(1)
+            .maybeSingle()
 
           if (!subError && existingSub) {
             setSubmissionStatus(existingSub.status)
@@ -367,6 +368,45 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
       console.error("Failed to generate certificate:", err)
     } finally {
       setGeneratingCert(false)
+    }
+  }
+
+  const isCurrentLessonCompleted = Boolean(
+    activeLessonId &&
+      progressList.some((p: any) => p.lesson_id === activeLessonId && p.is_completed)
+  )
+
+  const handleToggleComplete = async () => {
+    if (!user || !course || !currentLesson || isTogglingComplete || !canViewLessonBody) return
+    const targetLessonId = currentLesson.lesson_id || currentLesson.id
+    const activeCourseId = course.course_id || course.id
+    const newCompleted = !isCurrentLessonCompleted
+    const currentRecord = progressList.find((p: any) => p.lesson_id === targetLessonId)
+    const watched = newCompleted
+      ? (currentLesson.duration || (currentLesson.duration_minutes ? currentLesson.duration_minutes * 60 : 120))
+      : (currentRecord?.watched_seconds || 0)
+
+    setIsTogglingComplete(true)
+    try {
+      const result = await updateProgress.mutateAsync({
+        userId: user.id,
+        courseId: activeCourseId,
+        lessonId: targetLessonId,
+        watchedSeconds: watched,
+        isCompleted: newCompleted,
+      })
+
+      if (newCompleted && ((result.xpAwarded && result.xpAwarded > 0) || result.unlockedNextModuleId)) {
+        setCelebration({
+          xpAwarded: result.xpAwarded || 0,
+          unlockedModuleId: result.unlockedNextModuleId ?? null,
+        })
+        queryClient.invalidateQueries({ queryKey: ["gamification"] })
+      }
+    } catch (err) {
+      console.error("Failed to toggle completion:", err)
+    } finally {
+      setIsTogglingComplete(false)
     }
   }
 
@@ -645,7 +685,13 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
       const missing: MissingRequirement[] = Array.isArray((videoError as any)?.missingRequirements)
         ? (videoError as any).missingRequirements
         : []
-      const firstLessonTarget = missing.find((m) => m.type === "lesson" && m.targetId)?.targetId
+      const requiredHref = resolveRequiredChapterHref(
+        slug,
+        missing,
+        progression,
+        effectiveModulesList,
+        "lesson"
+      )
       return (
         <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-700 flex flex-col items-center justify-center p-6 text-center">
           <div className="relative z-10 max-w-md space-y-4">
@@ -665,7 +711,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                 ))}
               </ul>
             )}
-            <Link href={firstLessonTarget ? `/courses/${slug}/${firstLessonTarget}` : `/courses/${slug}/start`}>
+            <Link href={requiredHref}>
               <Button size="sm" className="min-h-[44px] px-5 font-semibold text-xs cursor-pointer" style={{ backgroundColor: "#9ACD32", color: "#000" }}>
                 Go to Required Chapter
               </Button>
@@ -844,43 +890,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
             {renderPlayer()}
 
             {activeModuleProgression && (
-              <div className="bg-zinc-900/30 border border-zinc-850 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2 text-zinc-200 font-semibold">
-                  <span>Stage Quest:</span>
-                  <span className="text-[#9ACD32]">{activeModuleProgression.title}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2.5 py-1 rounded-full border ${
-                      activeModuleCompletedLessons >= activeModuleLessons.length && activeModuleLessons.length > 0
-                        ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-                        : "bg-zinc-950 text-zinc-300 border-zinc-800"
-                    }`}
-                  >
-                    Lessons {activeModuleCompletedLessons}/{activeModuleLessons.length}
-                  </span>
-                  {exercise && (
-                    <span
-                      className={`px-2.5 py-1 rounded-full border ${
-                        submissionStatus
-                          ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-                          : "bg-zinc-950 text-zinc-300 border-zinc-800"
-                      }`}
-                    >
-                      Exercise {submissionStatus ? "submitted" : "pending"}
-                    </span>
-                  )}
-                  <span
-                    className={`px-2.5 py-1 rounded-full border ${
-                      activeModuleProgression.completed
-                        ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-                        : "bg-zinc-950 text-zinc-300 border-zinc-800"
-                    }`}
-                  >
-                    {activeModuleProgression.completed ? "Stage complete" : "In progress"}
-                  </span>
-                </div>
-              </div>
+              <StageQuestBar moduleStatus={activeModuleProgression} />
             )}
 
             {/* Lesson Title and Descriptions */}
@@ -893,12 +903,46 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                   <span className="text-xs text-zinc-500">&bull;</span>
                   <span className="text-xs text-zinc-400">{course?.title || "D5 Masterclass"}</span>
                 </div>
-                <h1 className="text-2xl font-bold text-white">{currentLesson?.title || "Loading Lesson..."}</h1>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <h1 className="text-2xl font-bold text-white">{currentLesson?.title || "Loading Lesson..."}</h1>
+                  {currentLesson && canViewLessonBody && (
+                    <button
+                      type="button"
+                      onClick={handleToggleComplete}
+                      disabled={isTogglingComplete}
+                      className={`inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 border cursor-pointer disabled:cursor-not-allowed ${
+                        isCurrentLessonCompleted
+                          ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40 hover:bg-[#9ACD32]/25"
+                          : "bg-zinc-900 text-zinc-200 border-zinc-700 hover:bg-[#9ACD32] hover:text-black hover:border-[#9ACD32]"
+                      }`}
+                    >
+                      {isTogglingComplete ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : isCurrentLessonCompleted ? (
+                        <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{isCurrentLessonCompleted ? "Lesson Completed" : "Mark as Completed"}</span>
+                    </button>
+                  )}
+                </div>
                 <p className="text-zinc-400 text-sm mt-2 leading-relaxed">
                   Welcome to this lesson module. In this visualization tutorial, we cover the lighting configurations, material setups, and composition techniques required to produce high-end architectural renders. Follow along using the assets attached.
                 </p>
               </div>
 
+              {!canViewLessonBody ? (
+                <div className="border-t border-zinc-850 pt-5">
+                  <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
+                    <Lock className="w-4 h-4 text-[#9ACD32] shrink-0 mt-0.5" aria-hidden="true" />
+                    <p>
+                      Downloads, homework submission, and the chapter quiz unlock once you complete the previous chapter requirements.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+              <>
               {/* Multi-Resource Downloads Drawer */}
               <LessonResourceDrawer 
                 resources={lessonResources}
@@ -1036,6 +1080,8 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                 unlocked={isActiveModuleUnlocked}
                 onQuizPassed={handleQuizPassed}
               />
+              </>
+              )}
 
             </div>
 

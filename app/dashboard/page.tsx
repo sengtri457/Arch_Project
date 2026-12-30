@@ -337,12 +337,28 @@ export default function StudentDashboard() {
                         </div>
                       </div>
 
-                      <div className="flex-shrink-0 w-full md:w-auto text-right">
-                        <Link href={`/courses/${course.id}`}>
-                          <Button className="w-full md:w-auto bg-primary text-primary-foreground hover:bg-primary/95 text-sm font-semibold rounded-lg px-6 py-5" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
-                            Resume
-                          </Button>
-                        </Link>
+                      <div className="flex-shrink-0 w-full md:w-auto text-right flex flex-col gap-2">
+                        {lockedByPrereq ? (
+                          <>
+                            <Link href={`/courses/${lockedByPrereq.slug}`}>
+                              <Button className="w-full md:w-auto bg-amber-400 text-black hover:bg-amber-300 text-xs font-semibold rounded-lg px-5 py-5 cursor-pointer">
+                                Complete Prerequisite
+                              </Button>
+                            </Link>
+                            <Link
+                              href={`/courses/${course.id}`}
+                              className="text-[11px] text-zinc-400 hover:text-white underline text-center md:text-right"
+                            >
+                              Course Info
+                            </Link>
+                          </>
+                        ) : (
+                          <Link href={`/courses/${course.id}`}>
+                            <Button className="w-full md:w-auto bg-primary text-primary-foreground hover:bg-primary/95 text-sm font-semibold rounded-lg px-6 py-5 cursor-pointer" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
+                              Resume
+                            </Button>
+                          </Link>
+                        )}
                       </div>
                     </motion.div>
                   )

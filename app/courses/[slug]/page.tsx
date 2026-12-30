@@ -11,7 +11,7 @@ import { VideoIntroductionPlayer } from "@/components/video-introduction-player"
 import { getMediaUrl } from "@/lib/utils"
 import { CourseSectionNav } from "@/components/course-section-nav"
 import { SyllabusTimeline } from "@/components/syllabus-timeline"
-import { Award, CheckCircle2, ChevronRight } from "lucide-react"
+import { Award, CheckCircle2, ChevronRight, Lock } from "lucide-react"
 import { courses as mockCourses, d5Modules, getLessonCoverImage, CourseModule } from "@/lib/courses-data"
 import { generateCourseSchema, generateBreadcrumbSchema, JsonLd, getSiteUrl } from "@/lib/seo"
 
@@ -49,15 +49,45 @@ const fetchCourseRow = unstable_cache(
     retryOnce(async () => {
       const { data, error } = await anonClient()
         .from("courses")
-        .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url")
+        .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url, prerequisite_course_id")
         .eq("slug", slug)
+        .eq("is_published", true)
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
+        .maybeSingle()
+
+      if (error && error.message?.includes("prerequisite_course_id")) {
+        const fallback = await anonClient()
+          .from("courses")
+          .select("course_id, title, slug, description, thumbnail_url, price, difficulty, duration, instructor, category, software_used, features, lessons, introduction_url")
+          .eq("slug", slug)
+          .eq("is_published", true)
+          .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
+          .maybeSingle()
+        if (fallback.error) throw new Error(fallback.error.message)
+        return fallback.data ? { ...fallback.data, prerequisite_course_id: null } : null
+      }
+
+      if (error) throw new Error(error.message)
+      return data
+    }),
+  ["course-detail"],
+  { revalidate: 60, tags: ["courses"] }
+)
+
+const fetchPrerequisiteCourse = unstable_cache(
+  (prereqCourseId: string) =>
+    retryOnce(async () => {
+      const { data, error } = await anonClient()
+        .from("courses")
+        .select("title, slug")
+        .eq("course_id", prereqCourseId)
         .eq("is_published", true)
         .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
         .maybeSingle()
       if (error) throw new Error(error.message)
       return data
     }),
-  ["course-detail"],
+  ["course-prerequisite"],
   { revalidate: 60, tags: ["courses"] }
 )
 
@@ -204,6 +234,16 @@ export default async function CourseLandingPage({ params }: PageProps) {
 
   if (!course) notFound()
 
+  const prereqId = (course as any).prerequisite_course_id as string | null | undefined
+  let prerequisiteCourse: { title: string; slug: string } | null = null
+  if (prereqId) {
+    try {
+      prerequisiteCourse = await fetchPrerequisiteCourse(prereqId)
+    } catch {
+      prerequisiteCourse = null
+    }
+  }
+
   const totalLessons = modules.reduce((sum, m) => sum + (m.lessons?.length || 0), 0)
   const totalMinutes = modules.reduce((sum, m) => sum + (m.duration_minutes || 0), 0)
 
@@ -282,8 +322,23 @@ export default async function CourseLandingPage({ params }: PageProps) {
               <CourseSectionNav sections={sections} />
             </div>
 
-            <div className="border-t border-white/10 pt-6 lg:mt-auto">
-              <p className="mb-4 flex items-baseline gap-2">
+            <div className="border-t border-white/10 pt-6 lg:mt-auto space-y-4">
+              {prerequisiteCourse && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-start gap-2">
+                  <Lock className="size-3.5 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
+                  <span>
+                    Prerequisite: Complete{" "}
+                    <Link
+                      href={`/courses/${prerequisiteCourse.slug}`}
+                      className="underline font-semibold text-amber-100 hover:text-white"
+                    >
+                      {prerequisiteCourse.title}
+                    </Link>{" "}
+                    before starting this course.
+                  </span>
+                </div>
+              )}
+              <p className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-white">${Number(course.price ?? 49.99).toFixed(2)}</span>
                 <span className="text-xs text-zinc-400">one-time purchase</span>
               </p>

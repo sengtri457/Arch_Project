@@ -114,6 +114,7 @@ export function validateAdminQuizPayload(
   }
 
   const questions: QuizQuestion[] = []
+  const seenIds = new Set<string>()
   for (let i = 0; i < rawQuestions.length; i++) {
     const q = rawQuestions[i]
     if (!q || typeof q !== 'object') {
@@ -125,6 +126,10 @@ export function validateAdminQuizPayload(
     if (!id) {
       return { ok: false, error: `Question ${i + 1} must have an id` }
     }
+    if (seenIds.has(id)) {
+      return { ok: false, error: `Duplicate question id "${id}"` }
+    }
+    seenIds.add(id)
     if (!prompt) {
       return { ok: false, error: `Question ${i + 1} prompt is required` }
     }

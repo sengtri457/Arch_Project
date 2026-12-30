@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { rateLimit } from '@/lib/rate-limit'
 import { isModuleUnlocked } from '@/lib/gamification/progression'
 import { gradeQuizSubmission, validateStudentQuizAnswers } from '@/lib/gamification/quiz'
 import {
@@ -42,6 +43,17 @@ export async function POST(
       )
     }
 
+    const limiter = rateLimit(`quiz-submit:${user.id}:${moduleId}`, 20, 60_000)
+    if (!limiter.ok) {
+      return NextResponse.json(
+        { error: 'Too many quiz attempts. Please wait a moment before trying again.' },
+        {
+          status: 429,
+          headers: { ...NO_STORE_HEADERS, 'Retry-After': String(limiter.retryAfter) },
+        }
+      )
+    }
+
     let body: any
     try {
       body = await request.json()
@@ -55,7 +67,7 @@ export async function POST(
     const serviceSupabase = getServiceClient()
     const { data: moduleRow, error: modErr } = await serviceSupabase
       .from('course_modules')
-      .select('module_id, course_id, title')
+      .select('module_id, course_id, title, is_published')
       .eq('module_id', moduleId)
       .maybeSingle()
 
@@ -75,6 +87,13 @@ export async function POST(
       return NextResponse.json(
         { error: 'Course access required' },
         { status: 403, headers: NO_STORE_HEADERS }
+      )
+    }
+
+    if (moduleRow.is_published === false && !entitlement.isStaffOrBypass) {
+      return NextResponse.json(
+        { error: 'Module not found' },
+        { status: 404, headers: NO_STORE_HEADERS }
       )
     }
 
