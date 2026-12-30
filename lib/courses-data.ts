@@ -1,3 +1,5 @@
+import type { CourseShowcaseProject } from "@/lib/courses/showcase"
+
 export interface Course {
   id: string
   course_id?: string
@@ -18,6 +20,7 @@ export interface Course {
   thumbnail_url?: string
   gumroad_url?: string
   prerequisite_course_id?: string | null
+  showcase_projects?: CourseShowcaseProject[]
 }
 
 export const courses: Course[] = [

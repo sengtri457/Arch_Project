@@ -9,14 +9,18 @@ import {
   ChevronUp,
   Flame,
   GraduationCap,
+  Images,
   Target,
   Trophy,
   Zap,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { CourseShowcaseLightbox } from "@/components/course-showcase-lightbox"
+import { getShowcaseAllImages, type CourseShowcaseProject } from "@/lib/courses/showcase"
 import { CAREER_RANKS } from "@/lib/gamification/ranks"
 import type { GamificationSummary } from "@/lib/gamification/types"
 import type { DailyStageQuest } from "@/lib/gamification/learning-path"
+import { getMediaUrl } from "@/lib/utils"
 
 export interface SwitcherCourseItem {
   id: string
@@ -35,6 +39,7 @@ export interface LearningPathRightRailProps {
   summaryError: Error | null
   onRetrySummary: () => void
   quests: DailyStageQuest[]
+  showcaseProjects?: CourseShowcaseProject[]
 }
 
 const FOOTER_LINKS = [
@@ -403,6 +408,85 @@ function QuestsCard({ quests }: { quests: DailyStageQuest[] }) {
   )
 }
 
+function FinalGoalCard({
+  projects,
+}: {
+  projects: CourseShowcaseProject[]
+}) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  if (!projects.length) return null
+
+  const lead = projects[0]
+  const imageCount = getShowcaseAllImages(lead).length
+
+  return (
+    <section
+      aria-label="Final Course Goal"
+      className="rounded-2xl border border-zinc-800 bg-[#0E0B18] p-4 space-y-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+          Final Goal
+        </h3>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-[#9ACD32] font-mono">
+          {projects.length > 1 ? `${projects.length} Outcomes` : "Preview"}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setLightboxIndex(0)}
+        className="group w-full text-left rounded-xl overflow-hidden border border-zinc-800/90 bg-zinc-950 hover:border-[#9ACD32]/55 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32]"
+      >
+        <div className="relative aspect-video w-full overflow-hidden bg-black">
+          <img
+            src={getMediaUrl(lead.cover_image)}
+            alt={lead.title}
+            loading="lazy"
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent"
+          />
+          <span className="absolute top-2 left-2 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-950/85 border border-[#9ACD32]/40 text-[#9ACD32] font-mono">
+            {lead.category}
+          </span>
+          {(imageCount > 1 || projects.length > 1) && (
+            <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-zinc-200">
+              <Images className="w-3 h-3 text-[#9ACD32]" aria-hidden="true" />
+              {projects.length > 1 ? `+${projects.length - 1} more` : `${imageCount}`}
+            </span>
+          )}
+        </div>
+        <div className="p-3 space-y-1.5">
+          <p className="text-xs font-bold text-white leading-snug group-hover:text-[#9ACD32] transition-colors line-clamp-2">
+            {lead.title}
+          </p>
+          {lead.skills.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {lead.skills.slice(0, 2).map((skill) => (
+                <span
+                  key={skill}
+                  className="text-[10px] px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-300"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </button>
+
+      <CourseShowcaseLightbox
+        projects={projects}
+        initialProjectIndex={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+      />
+    </section>
+  )
+}
+
 export function LearningPathRightRail(props: LearningPathRightRailProps) {
   return (
     <aside
@@ -428,6 +512,10 @@ export function LearningPathRightRail(props: LearningPathRightRailProps) {
       />
 
       <QuestsCard quests={props.quests} />
+
+      {props.showcaseProjects && props.showcaseProjects.length > 0 && (
+        <FinalGoalCard projects={props.showcaseProjects} />
+      )}
 
       <footer className="mt-auto pt-4 border-t border-zinc-800/70">
         <ul className="flex flex-wrap gap-x-3 gap-y-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
@@ -488,6 +576,11 @@ export function LearningPathCompactStatsStrip(props: LearningPathRightRailProps)
             onRetrySummary={props.onRetrySummary}
           />
           <QuestsCard quests={props.quests} />
+          {props.showcaseProjects && props.showcaseProjects.length > 0 && (
+            <div className="md:col-span-2">
+              <FinalGoalCard projects={props.showcaseProjects} />
+            </div>
+          )}
         </div>
       )}
     </div>
