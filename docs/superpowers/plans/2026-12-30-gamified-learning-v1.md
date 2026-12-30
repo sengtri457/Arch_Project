@@ -933,3 +933,37 @@ Document the 3 tables (`module_quizzes`, `quiz_attempts`, `xp_events`), `courses
 git add AGENTS.md docs/superpowers/plans/2026-12-30-gamified-learning-v1.md
 git commit -m "docs(gamification): document shipped v1 architecture and QA sign-off"
 ```
+
+
+---
+
+## Implementation Status & QA Matrix (2026-12-30)
+
+All 10 issues (#81-#90) are implemented on stacked branches targeting `development` (merge in order):
+
+| Issue | Branch | PR | Status |
+|---|---|---|---|
+| #81 | `feat/gamification-01-schema` | #95 | Code complete (remote SQL Editor migration pending) |
+| #82 | `feat/gamification-02-core-engine` | #96 | Complete |
+| #83 | `feat/gamification-03-xp-service` | #97 | Complete |
+| #84 | `feat/gamification-04-video-gate` | #98 | Complete |
+| #85 | `feat/gamification-05-student-quiz-api` | #99 | Complete |
+| #86 | `feat/gamification-06-admin-quiz-api` | #100 | Complete |
+| #87 | `feat/gamification-07-classroom-ui` | #101 | Complete |
+| #88 | `feat/gamification-08-admin-ui` | #102 | Complete |
+| #89 | `feat/gamification-09-dashboard-ui` | #103 | Complete |
+| #90 | `feat/gamification-10-qa-docs` | Pending | Automated QA, security checks & docs |
+
+### Automated Security & Regression Matrix
+- `module_quizzes` RLS restricts reads/writes to `public.is_instructor_or_admin(auth.uid())` and revokes `anon` (verified in `tests/unit/gamification-security-regression.test.ts`).
+- `GET /api/quizzes/[moduleId]` strips `correctIndex` and `explanation` and sets `Cache-Control: no-store` (verified in `tests/unit/gamification-quiz.test.ts`).
+- `GET /api/lessons/[lessonId]/video` returns `403 MODULE_LOCKED` / `COURSE_PREREQUISITE_LOCKED` even when `get_lesson_video` RPC succeeds, while preserving preview/staff/bypass access and `lib/bunny.ts` signing (verified in `tests/unit/gamification-video-gate.test.ts`).
+- `xp_events` enforces `UNIQUE (student_id, event_type, source_id)` and `awardXpEvent` returns `awarded: false` on duplicates (verified in `tests/unit/gamification-xp.test.ts` and `gamification-security-regression.test.ts`).
+- Unauthenticated `body.userId` spoof to `POST /api/classroom/progress` awards `0` XP (verified in `tests/unit/gamification-xp.test.ts`).
+- Non-admin requests to `/api/admin/quizzes` and `/api/admin/submissions/[id]/grade` return `403` (verified in `tests/unit/gamification-prerequisite.test.ts` and `tests/unit/gamification-xp.test.ts`).
+- Circular `prerequisite_course_id` links are rejected by `wouldCreatePrerequisiteCycle` (verified in `tests/unit/gamification-prerequisite.test.ts`).
+- Pre-existing unrelated ESLint errors remaining outside Gamification v1 scope: `app/admin/courses/new/page.tsx:185` (`prefer-const`) and `tests/unit/gumroad-checkout.test.ts:143-144` (`@typescript-eslint/no-require-imports`). Fixed pre-existing `prefer-const` in `app/admin/courses/[courseId]/edit/page.tsx:693` as part of Issue #88.
+
+### Phase 2-3 Extension Hooks
+- Emit new event types into `public.xp_events` using the existing `awardXpEvent` helper (e.g. `arcade_completed`, `jam_submitted`, `badge_earned`).
+- Plug Asset Loot, Skill-Tree visualizations, Portfolio Quest, and Shareable Badges into `loadCourseProgression` / `CourseProgressionResult` without altering the core schema or video lock gate.

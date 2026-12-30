@@ -74,4 +74,9 @@ export const queryKeys = {
     all: ["youtubeVideos"] as const,
     list: (filters?: { category?: string; search?: string }) => ["youtubeVideos", "list", filters] as const,
   },
+  gamification: {
+    summary: (userId: string) => ["gamification", "summary", userId] as const,
+    progression: (userId: string, courseId: string) => ["gamification", "progression", userId, courseId] as const,
+    quiz: (userId: string, moduleId: string) => ["gamification", "quiz", userId, moduleId] as const,
+  },
 }

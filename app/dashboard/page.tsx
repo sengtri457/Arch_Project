@@ -7,10 +7,12 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { BookOpen, Award, Clock, LogOut, Sparkles, Settings, Loader2 } from "lucide-react"
+import { BookOpen, Award, Clock, Lock, LogOut, Sparkles, Settings } from "lucide-react"
 import { motion } from "framer-motion"
 
 import { useEnrolledCourses, useDashboardProgress, useDashboardStats, useSubscription, useCertificates } from "@/lib/react-query/hooks/use-dashboard"
+import { useCoursePrerequisiteLocks, useGamificationSummary } from "@/lib/react-query/hooks/use-gamification"
+import { RankProgressCard } from "@/components/gamification/RankProgressCard"
 
 export default function StudentDashboard() {
   const { user, profile, loading, signOut } = useAuth()
@@ -41,6 +43,19 @@ export default function StudentDashboard() {
   const { data: stats } = useDashboardStats(userId)
   const { data: subscriptionName = "Free Student" } = useSubscription(userId, userEmail, role)
   const { data: certificates = [] } = useCertificates(userId)
+  const {
+    data: gamificationSummary,
+    isLoading: loadingGamification,
+    error: gamificationError,
+    refetch: refetchGamification,
+  } = useGamificationSummary(userId)
+  const prerequisiteLocks = useCoursePrerequisiteLocks(
+    userId,
+    enrolledCourses.map((c) => ({
+      courseId: c.course_id || c.id,
+      prerequisiteCourseId: c.prerequisite_course_id,
+    }))
+  )
 
   useEffect(() => {
     if (!loading) {
@@ -208,6 +223,15 @@ export default function StudentDashboard() {
           </motion.div>
         </motion.div>
 
+        <RankProgressCard
+          summary={gamificationSummary}
+          isLoading={loadingGamification}
+          error={gamificationError as Error | null}
+          onRetry={() => {
+            void refetchGamification()
+          }}
+        />
+
         {/* Main Content Layout */}
         <div className={`grid grid-cols-1 ${certificates.length > 0 ? 'lg:grid-cols-3 gap-10' : 'lg:grid-cols-1'}`}>
           
@@ -256,6 +280,7 @@ export default function StudentDashboard() {
                   const courseId = course.course_id || course.id
                   const percent = progressData?.courseProgress[courseId] ?? 0
                   const labs = progressData?.labProgress[courseId]
+                  const lockedByPrereq = prerequisiteLocks[courseId]
                   return (
                     <motion.div
                       key={course.id}
@@ -297,15 +322,43 @@ export default function StudentDashboard() {
                               {labs.graded < labs.required && " - grading pending"}
                             </div>
                           )}
+
+                          {lockedByPrereq && (
+                            <div className="mt-2">
+                              <Link
+                                href={`/courses/${lockedByPrereq.slug}`}
+                                className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition-colors"
+                              >
+                                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>Locked: Complete {lockedByPrereq.title} to unlock</span>
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <div className="flex-shrink-0 w-full md:w-auto text-right">
-                        <Link href={`/courses/${course.id}`}>
-                          <Button className="w-full md:w-auto bg-primary text-primary-foreground hover:bg-primary/95 text-sm font-semibold rounded-lg px-6 py-5" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
-                            Resume
-                          </Button>
-                        </Link>
+                      <div className="flex-shrink-0 w-full md:w-auto text-right flex flex-col gap-2">
+                        {lockedByPrereq ? (
+                          <>
+                            <Link href={`/courses/${lockedByPrereq.slug}`}>
+                              <Button className="w-full md:w-auto bg-amber-400 text-black hover:bg-amber-300 text-xs font-semibold rounded-lg px-5 py-5 cursor-pointer">
+                                Complete Prerequisite
+                              </Button>
+                            </Link>
+                            <Link
+                              href={`/courses/${course.id}`}
+                              className="text-[11px] text-zinc-400 hover:text-white underline text-center md:text-right"
+                            >
+                              Course Info
+                            </Link>
+                          </>
+                        ) : (
+                          <Link href={`/courses/${course.id}`}>
+                            <Button className="w-full md:w-auto bg-primary text-primary-foreground hover:bg-primary/95 text-sm font-semibold rounded-lg px-6 py-5 cursor-pointer" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
+                              Resume
+                            </Button>
+                          </Link>
+                        )}
                       </div>
                     </motion.div>
                   )

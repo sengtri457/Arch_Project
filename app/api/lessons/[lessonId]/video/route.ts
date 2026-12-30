@@ -5,6 +5,9 @@ import { createClient } from '@supabase/supabase-js'
 import { getBunnyConfig, signBunnyHlsUrl, signBunnyMp4Url, signBunnyEmbedUrl } from '@/lib/bunny'
 import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { resolveLessonId } from '@/lib/courses-data'
+import { isModuleUnlocked } from '@/lib/gamification/progression'
+import { isBypassEmail } from '@/lib/gamification/server-access'
+import { loadCourseProgression } from '@/lib/gamification/xp-service'
 
 function getServiceClient() {
   return createClient(
@@ -58,6 +61,13 @@ export async function GET(
     const { data: { user } } = await supabase.auth.getUser()
 
     let row: { video_source: string; video_url: string; is_preview?: boolean } | null = null
+    let lessonMeta: {
+      lesson_id: string
+      course_id: string
+      module_id: string | null
+      is_preview: boolean
+    } | null = null
+    let knownIsStaff: boolean | null = null
 
     // 1. Attempt PostgreSQL RPC (SECURITY DEFINER verifies enrollment/preview inside DB)
     try {
@@ -86,12 +96,19 @@ export async function GET(
     if (!row || !row.video_url) {
       const { data: lessonRow } = await serviceClient
         .from('lessons')
-        .select('lesson_id, course_id, title, video_source_type, video_external_id, is_preview')
+        .select('lesson_id, course_id, module_id, title, video_source_type, video_external_id, is_preview')
         .eq('lesson_id', lessonId)
         .maybeSingle()
 
       if (!lessonRow || !lessonRow.video_external_id) {
         return NextResponse.json({ error: 'Video not available for this lesson' }, { status: 404 })
+      }
+
+      lessonMeta = {
+        lesson_id: lessonRow.lesson_id,
+        course_id: lessonRow.course_id,
+        module_id: lessonRow.module_id ?? null,
+        is_preview: Boolean(lessonRow.is_preview),
       }
 
       if (lessonRow.is_preview) {
@@ -108,15 +125,19 @@ export async function GET(
           )
         }
 
-        const { data: profile } = await serviceClient
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .maybeSingle()
+        const isBypass = isBypassEmail(user.email)
+        const { data: profile } = isBypass
+          ? { data: null }
+          : await serviceClient
+              .from('profiles')
+              .select('role')
+              .eq('id', user.id)
+              .maybeSingle()
 
         const isStaff = profile?.role === 'admin' || profile?.role === 'instructor'
+        knownIsStaff = isStaff
 
-        if (isStaff) {
+        if (isStaff || isBypass) {
           row = {
             video_source: lessonRow.video_source_type,
             video_url: lessonRow.video_external_id,
@@ -161,6 +182,79 @@ export async function GET(
 
     if (!row || !row.video_url) {
       return NextResponse.json({ error: 'Access denied: Active course enrollment or subscription required' }, { status: 403 })
+    }
+
+    // Check progression locks after entitlement even when get_lesson_video succeeded,
+    // because the RPC does not return is_preview or evaluate chapter prerequisites.
+    if (!lessonMeta) {
+      const { data: fetchedMeta } = await serviceClient
+        .from('lessons')
+        .select('lesson_id, course_id, module_id, is_preview')
+        .eq('lesson_id', lessonId)
+        .maybeSingle()
+      if (fetchedMeta) {
+        lessonMeta = {
+          lesson_id: fetchedMeta.lesson_id,
+          course_id: fetchedMeta.course_id,
+          module_id: fetchedMeta.module_id ?? null,
+          is_preview: Boolean(fetchedMeta.is_preview),
+        }
+      }
+    }
+
+    const isPreviewLesson = Boolean(lessonMeta?.is_preview ?? row.is_preview)
+    if (!isPreviewLesson && user && lessonMeta?.course_id) {
+      const isBypass = isBypassEmail(user.email)
+      let isStaff = knownIsStaff === true
+      if (!isBypass && knownIsStaff === null) {
+        const { data: profile } = await serviceClient
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle()
+        isStaff = profile?.role === 'admin' || profile?.role === 'instructor'
+      }
+
+      if (!isStaff && !isBypass) {
+        const progression = await loadCourseProgression(serviceClient, {
+          studentId: user.id,
+          courseIdOrSlug: lessonMeta.course_id,
+          isStaffOrBypass: false,
+        })
+
+        if (progression.prerequisiteLocked) {
+          return NextResponse.json(
+            {
+              error: 'Complete prerequisite course first',
+              code: 'COURSE_PREREQUISITE_LOCKED',
+              prerequisiteCourse: progression.prerequisiteCourse,
+              missingRequirements: progression.modules[0]?.missingRequirements ?? [],
+            },
+            { status: 403 }
+          )
+        }
+
+        // Legacy lessons with module_id = NULL map to the first chapter.
+        const targetMod = lessonMeta.module_id
+          ? progression.modules.find((m) => m.moduleId === lessonMeta!.module_id) ?? null
+          : progression.modules[0] ?? null
+        const unlocked = lessonMeta.module_id
+          ? isModuleUnlocked(progression, lessonMeta.module_id)
+          : (targetMod?.unlocked ?? true)
+
+        if (!unlocked) {
+          return NextResponse.json(
+            {
+              error: 'Complete previous chapter requirements to unlock',
+              code: 'MODULE_LOCKED',
+              moduleId: targetMod?.moduleId ?? lessonMeta.module_id,
+              moduleTitle: targetMod?.title ?? null,
+              missingRequirements: targetMod?.missingRequirements ?? [],
+            },
+            { status: 403 }
+          )
+        }
+      }
     }
 
     // 3. Anti-Piracy Device Limiting & Concurrency Enforcement
