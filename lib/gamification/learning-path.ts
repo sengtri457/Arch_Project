@@ -19,6 +19,7 @@ export interface LearningPathNode {
   moduleIndex: number
   title: string
   subtitle: string
+  nodeCode: string
   thumbnailUrl: string
   xpReward: number | null
   href: string
@@ -86,6 +87,20 @@ const PHNOM_PENH_TZ = "Asia/Phnom_Penh"
 
 export function getPopoverSide(offsetPx: number): "left" | "right" {
   return offsetPx > 0 ? "left" : "right"
+}
+
+export function extractStageWatermark(
+  title: string,
+  orderIndex: number
+): { num: string; word: string } {
+  const num = String(Math.max(1, orderIndex)).padStart(2, "0")
+  const stripped = (title || "").replace(
+    /^\s*(?:(?:module|stage)\s*)?\d+\s*[-.:\u2013\u2014]?\s*/i,
+    ""
+  )
+  const wordMatch = stripped.match(/[A-Za-z]+/)
+  const word = wordMatch ? wordMatch[0].toUpperCase().slice(0, 12) : "STAGE"
+  return { num, word }
 }
 
 function toPhnomPenhDayKey(date: Date): string {
@@ -233,6 +248,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         moduleIndex: idx,
         title: lesson.title,
         subtitle: subtitleParts.join(" · ") || "Video lesson",
+        nodeCode: `${String(orderIndex).padStart(2, "0")}.${lessonIdx + 1}`,
         thumbnailUrl: getLessonCoverImage(slug, lesson, lessonIdx, moduleCover),
         xpReward: XP_REWARDS.lesson_completed,
         href: `/courses/${slug}/modules/${moduleId}?lesson=${lesson.lesson_id}`,
@@ -275,6 +291,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         moduleIndex: idx,
         title: "Studio Lab Exercise",
         subtitle: `${status.submittedExerciseCount}/${status.exerciseCount} submitted`,
+        nodeCode: `${String(orderIndex).padStart(2, "0")}.LAB`,
         thumbnailUrl: moduleCover,
         xpReward: XP_REWARDS.exercise_submitted,
         href: exerciseHref,
@@ -310,6 +327,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         moduleIndex: idx,
         title: "Chapter Quiz Check",
         subtitle: status.quizPassed ? "Passed" : "Pass quiz to unlock next stage",
+        nodeCode: `${String(orderIndex).padStart(2, "0")}.QZ`,
         thumbnailUrl: moduleCover,
         xpReward: XP_REWARDS.quiz_passed,
         href: `/courses/${slug}/modules/${moduleId}#module-quiz-section`,
@@ -333,6 +351,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
       moduleIndex: idx,
       title: `${unitLabel} Trophy`,
       subtitle: stageCompleted ? "Stage cleared" : "Complete all items in this stage to claim",
+      nodeCode: `EL+${String(orderIndex).padStart(2, "0")}`,
       thumbnailUrl: moduleCover,
       xpReward: null,
       href: `/courses/${slug}/modules/${moduleId}`,
