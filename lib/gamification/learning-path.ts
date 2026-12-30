@@ -19,6 +19,7 @@ export interface LearningPathNode {
   moduleIndex: number
   title: string
   subtitle: string
+  thumbnailUrl: string
   xpReward: number | null
   href: string
   lockReason?: string
@@ -82,6 +83,10 @@ export interface BuildLearningPathInput {
 export const S_CURVE_OFFSETS = [0, -46, -72, -46, 0, 46, 72, 46] as const
 export const DAILY_XP_GOAL = 40
 const PHNOM_PENH_TZ = "Asia/Phnom_Penh"
+
+export function getPopoverSide(offsetPx: number): "left" | "right" {
+  return offsetPx > 0 ? "left" : "right"
+}
 
 function toPhnomPenhDayKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -163,6 +168,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
     const orderIndex = mod.order_index || idx + 1
     const unitLabel = `Stage ${String(orderIndex).padStart(2, "0")}`
     const moduleId = mod.module_id || String(orderIndex)
+    const moduleCover = getLessonCoverImage(slug, mod, idx)
     const status = progression?.modules.find((m) => m.moduleId === mod.module_id) ?? null
     const lessons = mod.lessons || []
 
@@ -195,7 +201,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
     const nodes: LearningPathNode[] = []
     let nodeIdx = 0
 
-    for (const lesson of lessons) {
+    lessons.forEach((lesson, lessonIdx) => {
       const isCompleted = completedLessonIds.has(lesson.lesson_id)
       const isPreviewOpen = Boolean(lesson.is_preview && !prereqLocked)
       const nodeUnlocked = (moduleUnlocked && effectiveAccess) || isPreviewOpen
@@ -227,6 +233,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         moduleIndex: idx,
         title: lesson.title,
         subtitle: subtitleParts.join(" · ") || "Video lesson",
+        thumbnailUrl: getLessonCoverImage(slug, lesson, lessonIdx, moduleCover),
         xpReward: XP_REWARDS.lesson_completed,
         href: `/courses/${slug}/modules/${moduleId}?lesson=${lesson.lesson_id}`,
         lockReason: nodeUnlocked ? undefined : lockReason,
@@ -236,7 +243,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         durationMinutes,
       })
       nodeIdx += 1
-    }
+    })
 
     if (status && status.exerciseCount > 0) {
       const isCompleted = status.submittedExerciseCount >= status.exerciseCount
@@ -268,6 +275,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         moduleIndex: idx,
         title: "Studio Lab Exercise",
         subtitle: `${status.submittedExerciseCount}/${status.exerciseCount} submitted`,
+        thumbnailUrl: moduleCover,
         xpReward: XP_REWARDS.exercise_submitted,
         href: exerciseHref,
         lockReason: nodeUnlocked ? undefined : lockReason,
@@ -302,6 +310,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
         moduleIndex: idx,
         title: "Chapter Quiz Check",
         subtitle: status.quizPassed ? "Passed" : "Pass quiz to unlock next stage",
+        thumbnailUrl: moduleCover,
         xpReward: XP_REWARDS.quiz_passed,
         href: `/courses/${slug}/modules/${moduleId}#module-quiz-section`,
         lockReason: nodeUnlocked ? undefined : lockReason,
@@ -324,6 +333,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
       moduleIndex: idx,
       title: `${unitLabel} Trophy`,
       subtitle: stageCompleted ? "Stage cleared" : "Complete all items in this stage to claim",
+      thumbnailUrl: moduleCover,
       xpReward: null,
       href: `/courses/${slug}/modules/${moduleId}`,
       lockReason: milestoneUnlocked ? undefined : lockReason,
@@ -349,7 +359,7 @@ export function buildLearningPathUnits(input: BuildLearningPathInput): LearningP
       unitLabel,
       title: mod.title,
       description: mod.description || "",
-      coverImage: getLessonCoverImage(slug, mod, idx),
+      coverImage: moduleCover,
       durationMinutes: mod.duration_minutes || 0,
       lessonCount,
       completedLessonCount,

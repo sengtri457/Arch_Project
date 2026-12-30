@@ -245,6 +245,12 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
             slug={course.slug}
             units={pathModel.units}
             hasAccess={hasAccess}
+            studentProfile={{
+              isAuthenticated,
+              displayName,
+              avatarUrl: profile?.avatar_url,
+            }}
+            courseCompleted={Boolean(progression?.courseCompleted)}
           />
         </div>
       </div>

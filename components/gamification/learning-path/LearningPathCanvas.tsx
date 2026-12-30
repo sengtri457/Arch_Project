@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   BookOpen,
   Check,
@@ -12,20 +13,31 @@ import {
   Play,
   Trophy,
 } from "lucide-react"
-import type {
-  LearningPathNode,
-  LearningPathUnit,
+import {
+  getPopoverSide,
+  type LearningPathNode,
+  type LearningPathUnit,
 } from "@/lib/gamification/learning-path"
 import { PathNodePopover } from "./PathNodePopover"
 
-const NODE_ROW_HEIGHT = 136
+const NODE_ROW_HEIGHT = 152
 const SVG_HALF_WIDTH = 140
 const SVG_WIDTH = SVG_HALF_WIDTH * 2
+const HOVER_OPEN_DELAY_MS = 110
+const HOVER_CLOSE_DELAY_MS = 180
+
+export interface LearningPathStudentProfile {
+  isAuthenticated: boolean
+  displayName: string
+  avatarUrl?: string | null
+}
 
 export interface LearningPathCanvasProps {
   slug: string
   units: LearningPathUnit[]
   hasAccess: boolean
+  studentProfile?: LearningPathStudentProfile
+  courseCompleted?: boolean
 }
 
 function renderNodeIcon(node: LearningPathNode) {
@@ -90,7 +102,7 @@ function UnitConnectorSvg({ nodes }: { nodes: LearningPathNode[] }) {
     <svg
       aria-hidden="true"
       viewBox={`0 0 ${SVG_WIDTH} ${height}`}
-      className="hidden sm:block pointer-events-none absolute top-[70px] left-1/2 -translate-x-1/2 w-[280px] overflow-visible"
+      className="hidden sm:block pointer-events-none absolute top-[82px] left-1/2 -translate-x-1/2 w-[280px] overflow-visible"
       style={{ height: `${height}px` }}
       preserveAspectRatio="none"
     >
@@ -119,12 +131,123 @@ function UnitConnectorSvg({ nodes }: { nodes: LearningPathNode[] }) {
   )
 }
 
+function ActiveTargetCallout({
+  label,
+  studentProfile,
+}: {
+  label: string
+  studentProfile?: LearningPathStudentProfile
+}) {
+  if (studentProfile?.isAuthenticated) {
+    const initial = (studentProfile.displayName || "S").trim().charAt(0).toUpperCase() || "S"
+    return (
+      <div
+        aria-hidden="true"
+        className="absolute top-[-46px] left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full bg-[#090612] border border-[#9ACD32]/85 pl-1 pr-3 py-1 shadow-[0_6px_18px_rgba(154,205,50,0.28)] whitespace-nowrap pointer-events-none z-20 animate-bounce motion-reduce:animate-none"
+      >
+        {studentProfile.avatarUrl ? (
+          <img
+            src={studentProfile.avatarUrl}
+            alt=""
+            className="w-7 h-7 rounded-full object-cover ring-1 ring-[#9ACD32] shrink-0"
+          />
+        ) : (
+          <span className="w-7 h-7 rounded-full bg-zinc-900 border border-[#9ACD32]/70 text-[#9ACD32] text-xs font-bold flex items-center justify-center shrink-0">
+            {initial}
+          </span>
+        )}
+        <span className="text-[10px] font-bold uppercase tracking-widest text-[#9ACD32]">
+          {label}
+        </span>
+        <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#090612] border-r border-b border-[#9ACD32]/85" />
+      </div>
+    )
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute top-[-36px] left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090612] border border-[#9ACD32]/70 text-[#9ACD32] text-[10px] font-bold uppercase tracking-widest shadow-lg whitespace-nowrap pointer-events-none z-20 animate-bounce motion-reduce:animate-none"
+    >
+      {label}
+      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#090612] border-r border-b border-[#9ACD32]/70" />
+    </div>
+  )
+}
+
 export function LearningPathCanvas({
   slug,
   units,
   hasAccess,
+  studentProfile,
+  courseCompleted = false,
 }: LearningPathCanvasProps) {
-  const [openNodeId, setOpenNodeId] = useState<string | null>(null)
+  const router = useRouter()
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
+  const [pinnedNodeId, setPinnedNodeId] = useState<string | null>(null)
+
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastPointerTypeRef = useRef<string>("mouse")
+
+  const clearTimers = useCallback(() => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearTimers, [clearTimers])
+
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  const scheduleOpen = useCallback((nodeId: string) => {
+    cancelClose()
+    if (openTimerRef.current) clearTimeout(openTimerRef.current)
+    openTimerRef.current = setTimeout(() => {
+      setHoveredNodeId(nodeId)
+      openTimerRef.current = null
+    }, HOVER_OPEN_DELAY_MS)
+  }, [cancelClose])
+
+  const scheduleClose = useCallback((nodeId: string) => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    closeTimerRef.current = setTimeout(() => {
+      setHoveredNodeId((prev) => (prev === nodeId ? null : prev))
+      closeTimerRef.current = null
+    }, HOVER_CLOSE_DELAY_MS)
+  }, [])
+
+  const closePopover = useCallback(() => {
+    clearTimers()
+    setPinnedNodeId(null)
+    setHoveredNodeId(null)
+  }, [clearTimers])
+
+  const avatarTargetNodeId = useMemo(() => {
+    const allNodes = units.flatMap((u) => u.nodes)
+    const currentNode = allNodes.find((n) => n.state === "current")
+    if (currentNode) return currentNode.id
+    if (courseCompleted && units.length > 0) {
+      const lastUnit = units[units.length - 1]
+      const lastMilestone = [...lastUnit.nodes].reverse().find((n) => n.kind === "milestone")
+      return lastMilestone?.id ?? null
+    }
+    return null
+  }, [units, courseCompleted])
 
   if (units.length === 0) {
     return (
@@ -225,11 +348,15 @@ export function LearningPathCanvas({
             <div className="relative flex flex-col items-center py-4">
               <UnitConnectorSvg nodes={unit.nodes} />
 
-              <div className="relative z-10 flex flex-col items-center w-full">
+              <div className="relative flex flex-col items-center w-full">
                 {unit.nodes.map((node) => {
-                  const isOpen = openNodeId === node.id
+                  const isPinned = pinnedNodeId === node.id
+                  const isDesktopOpen = isPinned || hoveredNodeId === node.id
                   const isMilestone = node.kind === "milestone"
                   const isCurrent = node.state === "current"
+                  const isAvatarTarget = node.id === avatarTargetNodeId
+                  const calloutLabel = courseCompleted && !isCurrent ? "Cleared" : "Start"
+                  const side = getPopoverSide(node.offsetPx)
                   const sizeClasses = isMilestone
                     ? "w-[74px] h-[74px] rounded-2xl"
                     : "w-[68px] h-[68px] rounded-full"
@@ -238,48 +365,91 @@ export function LearningPathCanvas({
                     <div
                       key={node.id}
                       id={isCurrent ? "active-path-node" : undefined}
-                      className="relative flex flex-col items-center w-full min-h-[136px] pt-9 justify-start scroll-mt-28"
+                      className={`relative flex flex-col items-center w-full min-h-[152px] pt-12 justify-start scroll-mt-28 ${
+                        isDesktopOpen ? "z-30" : "z-10"
+                      }`}
                     >
                       <div
                         className="relative flex flex-col items-center translate-x-[calc(var(--node-offset)*0.68)] sm:translate-x-[var(--node-offset)] transition-transform duration-200 motion-reduce:transition-none"
                         style={{ "--node-offset": `${node.offsetPx}px` } as React.CSSProperties}
                       >
-                        {isCurrent && !isOpen && (
-                          <div
-                            aria-hidden="true"
-                            className="absolute top-[-34px] left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090612] border border-[#9ACD32]/70 text-[#9ACD32] text-[10px] font-bold uppercase tracking-widest shadow-lg whitespace-nowrap animate-bounce motion-reduce:animate-none"
-                          >
-                            Start
-                            <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#090612] border-r border-b border-[#9ACD32]/70" />
-                          </div>
+                        {isAvatarTarget && !isDesktopOpen && (
+                          <ActiveTargetCallout
+                            label={calloutLabel}
+                            studentProfile={studentProfile}
+                          />
                         )}
 
                         <button
                           type="button"
                           data-node-trigger={node.id}
-                          onClick={() => setOpenNodeId(isOpen ? null : node.id)}
-                          aria-expanded={isOpen}
-                          aria-controls={isOpen ? `popover-${node.id}` : undefined}
+                          onPointerDown={(e) => {
+                            lastPointerTypeRef.current = e.pointerType || "mouse"
+                          }}
+                          onPointerEnter={(e) => {
+                            if (e.pointerType === "mouse") scheduleOpen(node.id)
+                          }}
+                          onPointerLeave={(e) => {
+                            if (e.pointerType === "mouse") scheduleClose(node.id)
+                          }}
+                          onFocus={() => setHoveredNodeId(node.id)}
+                          onBlur={(e) => {
+                            const next = e.relatedTarget as HTMLElement | null
+                            if (!next?.closest(`#popover-desktop-${node.id}`)) {
+                              scheduleClose(node.id)
+                            }
+                          }}
+                          onClick={() => {
+                            if (
+                              node.state !== "locked" &&
+                              lastPointerTypeRef.current === "mouse"
+                            ) {
+                              router.push(node.href)
+                              return
+                            }
+                            setPinnedNodeId((prev) => (prev === node.id ? null : node.id))
+                          }}
+                          aria-expanded={isDesktopOpen}
+                          aria-controls={isDesktopOpen ? `popover-desktop-${node.id}` : undefined}
                           aria-label={`${node.title} (${node.state})`}
-                          className={`flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-[#060010] motion-reduce:transition-none ${sizeClasses} ${getNodeSurfaceClasses(node, isOpen)}`}
+                          className={`flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-[#060010] motion-reduce:transition-none ${sizeClasses} ${getNodeSurfaceClasses(node, isDesktopOpen)}`}
                         >
                           {renderNodeIcon(node)}
                         </button>
 
-                        {isCurrent && !isOpen && (
+                        {isCurrent && !isDesktopOpen && (
                           <span className="mt-2 max-w-[180px] text-center text-[11px] font-semibold text-zinc-200 leading-tight line-clamp-2">
                             {node.title}
                           </span>
                         )}
+
+                        {isDesktopOpen && (
+                          <div className="hidden md:block">
+                            <PathNodePopover
+                              id={`popover-desktop-${node.id}`}
+                              node={node}
+                              slug={slug}
+                              hasAccess={hasAccess}
+                              side={side}
+                              isPinned={isPinned}
+                              onClose={closePopover}
+                              onPointerEnter={cancelClose}
+                              onPointerLeave={() => scheduleClose(node.id)}
+                            />
+                          </div>
+                        )}
                       </div>
 
-                      {isOpen && (
-                        <div className="relative z-30 flex justify-center w-full pb-2">
+                      {isPinned && (
+                        <div className="md:hidden relative z-30 flex justify-center w-full pb-2">
                           <PathNodePopover
+                            id={`popover-mobile-${node.id}`}
                             node={node}
                             slug={slug}
                             hasAccess={hasAccess}
-                            onClose={() => setOpenNodeId(null)}
+                            side={side}
+                            isPinned={true}
+                            onClose={closePopover}
                           />
                         </div>
                       )}
