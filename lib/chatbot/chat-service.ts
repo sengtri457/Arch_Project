@@ -1,8 +1,20 @@
-import { buildCourseContext } from "@/lib/chatbot/context-builder"
-import { getCourseChapters, getPublishedCourses, selectCourses } from "@/lib/chatbot/course-service"
+import { buildTrustedContext } from "@/lib/chatbot/context-builder"
+import {
+  enrichPublishedCourseDetail,
+  listPublishedCourses,
+  MAX_COMPARE_COURSES,
+  resolvePublishedCourse,
+  toCourseSourceReference,
+} from "@/lib/chatbot/course-service"
 import { analyzeQuestion } from "@/lib/chatbot/intent-service"
-import { fixedReplies, generateAnswer, toSources } from "@/lib/chatbot/response-service"
-import type { ChatAnswer, ChatIntent } from "@/lib/chatbot/types"
+import { fixedReplies, generateGroundedResponse } from "@/lib/chatbot/response-service"
+import type {
+  ChatAnswer,
+  ChatIntent,
+  CourseSourceReference,
+  PublicCourseDetail,
+  PublicCourseSummary,
+} from "@/lib/chatbot/types"
 import type { ChatRequest } from "@/lib/validations/chat-schema"
 
 const CATALOG_INTENTS = new Set<ChatIntent>(["COURSE_LIST", "GENERAL_COURSE_QUESTION", "COURSE_COMPARE"])
@@ -15,44 +27,136 @@ const CHAPTER_INTENTS = new Set<ChatIntent>([
 const MAX_COURSES_WITH_CHAPTERS = 3
 const MAX_SOURCES = 8
 
+function toSummarySources(courses: ReadonlyArray<PublicCourseSummary>): CourseSourceReference[] {
+  const seen = new Set<string>()
+  const sources: CourseSourceReference[] = []
+  for (const course of courses) {
+    if (!course.course_id || !course.slug || seen.has(course.course_id)) continue
+    seen.add(course.course_id)
+    sources.push(toCourseSourceReference(course))
+    if (sources.length >= MAX_SOURCES) break
+  }
+  return sources
+}
+
+async function enrichCourseSafely(
+  course: PublicCourseSummary,
+  catalog: PublicCourseSummary[],
+  includeModules: boolean
+): Promise<PublicCourseDetail> {
+  try {
+    return await enrichPublishedCourseDetail(course, undefined, {
+      includeModules,
+      publishedCatalog: catalog,
+    })
+  } catch (err) {
+    if (!includeModules) throw err
+    console.warn("[Chat] Modules not loaded:", err instanceof Error ? err.message : "unknown error")
+    return enrichPublishedCourseDetail(course, undefined, {
+      includeModules: false,
+      publishedCatalog: catalog,
+    })
+  }
+}
+
 /** Question -> intent -> approved query -> verified context -> checked answer. */
 export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> {
   const { message } = request
-  const catalog = await getPublishedCourses()
-  const pageCourse = catalog.find((c) => c.slug === request.pageCourse)
+  const catalog = await listPublishedCourses()
+  const requestedSlug = request.pageCourse?.toLowerCase()
+  const pageCourse = requestedSlug ? catalog.find((c) => c.slug.toLowerCase() === requestedSlug) : undefined
   const { intent, courseNames, requiresMultipleCourses } = await analyzeQuestion(request, catalog, pageCourse)
-  const reply = (answer: string, sources = catalog.slice(0, 0)): ChatAnswer => ({
+  const reply = (answer: string, sources: CourseSourceReference[] = []): ChatAnswer => ({
     answer,
     intent,
-    sources: toSources(sources.slice(0, MAX_SOURCES)),
+    sources: sources.slice(0, MAX_SOURCES),
   })
 
   if (intent === "UNKNOWN") return reply(fixedReplies.outOfScope(message))
   if (catalog.length === 0) return reply(fixedReplies.noCourses(message))
 
-  const selection = selectCourses(courseNames, catalog)
-  const { found, ambiguous, notFound } = selection
-  if (found.length === 0 && ambiguous.length > 0) {
-    const options = [...new Set(ambiguous.flatMap((a) => a.options))]
-    return reply(fixedReplies.whichCourse(message, options), options)
+  const matched: PublicCourseSummary[] = []
+  const matchedIds = new Set<string>()
+  const ambiguous: Array<{ query: string; candidates: PublicCourseSummary[] }> = []
+  const notFound: string[] = []
+  let capped = false
+
+  for (const name of courseNames) {
+    const resolution = resolvePublishedCourse(name, catalog)
+    if (resolution.status === "matched") {
+      if (matchedIds.has(resolution.course.course_id)) continue
+      if (intent === "COURSE_COMPARE" && matched.length >= MAX_COMPARE_COURSES) {
+        capped = true
+        continue
+      }
+      matchedIds.add(resolution.course.course_id)
+      matched.push(resolution.course)
+    } else if (resolution.status === "ambiguous") {
+      ambiguous.push({ query: resolution.query, candidates: resolution.candidates })
+    } else {
+      notFound.push(resolution.query)
+    }
   }
-  if (found.length === 0 && notFound.length > 0) {
-    return reply(fixedReplies.notFound(message, notFound, catalog), catalog)
+
+  if (matched.length === 0 && ambiguous.length > 0) {
+    const candidates = ambiguous.flatMap((entry) => entry.candidates)
+    const uniqueCandidates = [...new Map(candidates.map((c) => [c.course_id, c])).values()]
+    return reply(fixedReplies.whichCourse(message, uniqueCandidates), toSummarySources(uniqueCandidates))
   }
+  if (matched.length === 0 && notFound.length > 0) {
+    return reply(fixedReplies.notFound(message, notFound, catalog), toSummarySources(catalog))
+  }
+
   const wantsCatalog = CATALOG_INTENTS.has(intent) || requiresMultipleCourses
-  if (found.length === 0 && !wantsCatalog && catalog.length > 1) {
-    return reply(fixedReplies.whichCourse(message, catalog), catalog)
+  if (matched.length === 0 && !wantsCatalog && catalog.length > 1) {
+    return reply(fixedReplies.whichCourse(message, catalog), toSummarySources(catalog))
   }
 
   // "Compare D5 with the others" names one course but needs all of them.
-  const compareWithAll = intent === "COURSE_COMPARE" && found.length === 1 && notFound.length + ambiguous.length === 0
-  const useCatalog = found.length === 0 || compareWithAll || intent === "COURSE_LIST"
-  const courses = useCatalog ? catalog : found
+  const compareWithAll =
+    intent === "COURSE_COMPARE" && matched.length === 1 && notFound.length + ambiguous.length === 0
+  const useCatalog = matched.length === 0 || compareWithAll || intent === "COURSE_LIST"
+  const targetSummaries = useCatalog ? catalog : matched
+  const shouldLoadModules = CHAPTER_INTENTS.has(intent) && targetSummaries.length <= MAX_COURSES_WITH_CHAPTERS
 
-  const withChapters = CHAPTER_INTENTS.has(intent) && courses.length <= MAX_COURSES_WITH_CHAPTERS ? courses : []
-  const chapters = new Map(await Promise.all(withChapters.map(async (c) => [c.id, await getCourseChapters(c)] as const)))
+  const enrichedCourses = await Promise.all(
+    targetSummaries.map((course) => enrichCourseSafely(course, catalog, shouldLoadModules))
+  )
 
-  const context = buildCourseContext({ courses, catalog, selection, chapters })
-  const answer = await generateAnswer(request, context, courses)
-  return reply(answer, useCatalog ? courses.filter((c) => answer.includes(c.title)) : courses)
+  const trustedContext = buildTrustedContext({
+    intent,
+    courses: enrichedCourses,
+    catalog,
+    ambiguous,
+    notFound,
+    capped,
+  })
+  const response = await generateGroundedResponse({
+    request,
+    trustedContext,
+    courses: enrichedCourses,
+    notFound,
+    ambiguousCount: ambiguous.length,
+  })
+
+  if (!useCatalog) {
+    return {
+      ...response,
+      sources: response.sources.slice(0, MAX_SOURCES),
+    }
+  }
+
+  const answerLower = response.answer.toLowerCase()
+  const mentionedSources = response.sources.filter((source) =>
+    answerLower.includes(source.title.toLowerCase())
+  )
+  const sources =
+    mentionedSources.length === 0 && intent === "COURSE_LIST"
+      ? response.sources.slice(0, MAX_SOURCES)
+      : mentionedSources.slice(0, MAX_SOURCES)
+
+  return {
+    ...response,
+    sources,
+  }
 }
