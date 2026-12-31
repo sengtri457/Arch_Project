@@ -19,12 +19,16 @@ interface Message {
 }
 
 const WELCOME =
-  "Hello! I'm the Archtipsbox Course Assistant. I can help you explore courses, check prices, see what each course teaches and compare them.\n\nWhat would you like to know?"
+  "Hello! I'm the ArchTipsBox Course Assistant. I can help you explore available courses, check prices, understand course content, and compare learning options in English or Khmer.\n\nWhat would you like to know?"
 const NETWORK_ERROR = "Could not reach the assistant. Check your connection and try again."
 
-export function ChatWidget() {
+export interface ChatWidgetProps {
+  defaultOpen?: boolean
+}
+
+export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
   const pathname = usePathname()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
@@ -55,6 +59,15 @@ export function ChatWidget() {
     // The launcher is back on the page after this render.
     requestAnimationFrame(() => launcherRef.current?.focus())
   }, [])
+
+  useEffect(() => {
+    if (!open || hidden) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close()
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [open, hidden, close])
 
   /** Sends the last message of `thread`; the ones before it are the history. */
   const ask = async (thread: Message[]) => {
@@ -121,6 +134,8 @@ export function ChatWidget() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask about our courses"
+        aria-expanded={false}
+        aria-controls="course-chatbot-dialog"
         className="group fixed bottom-4 right-4 z-50 inline-flex cursor-pointer items-center gap-1 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]"
       >
         <span className="hidden rounded-2xl bg-[#9ACD32] px-4 py-2.5 text-sm font-semibold text-[#0A0E04] shadow-lg shadow-black/40 transition-colors group-hover:bg-[#a6d93f] sm:inline">
@@ -135,12 +150,14 @@ export function ChatWidget() {
 
   return (
     <section
+      id="course-chatbot-dialog"
       role="dialog"
       aria-labelledby="chat-title"
+      aria-describedby="chat-subtitle"
       onKeyDown={(e) => e.key === "Escape" && close()}
-      className="fixed inset-x-0 bottom-0 z-[60] flex h-[85dvh] flex-col overflow-hidden rounded-t-2xl border border-zinc-800 bg-[#0B0714] shadow-2xl shadow-black/60 duration-200 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[min(680px,calc(100dvh-3rem))] sm:w-[400px] sm:rounded-2xl"
+      className="fixed inset-x-0 bottom-0 z-[60] flex h-[85dvh] max-w-full flex-col overflow-hidden rounded-t-2xl border border-zinc-800 bg-[#0B0714] shadow-2xl shadow-black/60 duration-200 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[min(680px,calc(100dvh-3rem))] sm:w-[400px] sm:max-w-[calc(100vw-3rem)] sm:rounded-2xl"
     >
-      <ChatHeader canReset={messages.length > 0} onReset={reset} onClose={close} />
+      <ChatHeader canReset={messages.length > 0} courseSlug={pageCourse} onReset={reset} onClose={close} />
       <div
         ref={logRef}
         role="log"
@@ -151,7 +168,7 @@ export function ChatWidget() {
       >
         {messages.length === 0 && <ChatBot size={88} className="chat-bot-float mx-auto" />}
         <ChatMessage role="assistant" content={WELCOME} />
-        {messages.length === 0 && <ChatSuggestions onCoursePage={Boolean(pageCourse)} onPick={send} />}
+        {messages.length === 0 && <ChatSuggestions onCoursePage={Boolean(pageCourse)} disabled={busy} onPick={send} />}
         {messages.map((m) => (
           <ChatMessage
             key={m.id}
