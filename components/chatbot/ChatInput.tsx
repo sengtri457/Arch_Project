@@ -1,6 +1,7 @@
-import { useLayoutEffect, type RefObject } from "react"
+import { useEffect, type RefObject } from "react"
 import { SendHorizontal } from "lucide-react"
 import { MAX_MESSAGE_LENGTH } from "@/lib/chatbot/types"
+import { cn } from "@/lib/utils"
 
 interface ChatInputProps {
   value: string
@@ -12,8 +13,15 @@ interface ChatInputProps {
 
 export function ChatInput({ value, busy, inputRef, onChange, onSend }: ChatInputProps) {
   const canSend = !busy && value.trim().length > 0
+  const charCount = value.length
+  const counterTone =
+    charCount >= MAX_MESSAGE_LENGTH
+      ? "text-red-400"
+      : charCount >= 900
+        ? "text-amber-400"
+        : "text-zinc-500"
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const el = inputRef.current
     if (!el) return
     el.style.height = "auto"
@@ -34,9 +42,10 @@ export function ChatInput({ value, busy, inputRef, onChange, onSend }: ChatInput
           value={value}
           rows={1}
           maxLength={MAX_MESSAGE_LENGTH}
-          aria-label="Your question"
-          placeholder="Ask about a course"
-          onChange={(e) => onChange(e.target.value)}
+          aria-label="Ask a question about ArchTipsBox courses"
+          aria-describedby="chat-char-count"
+          placeholder="Ask about a course (EN / ខ្មែរ)"
+          onChange={(e) => onChange(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
           onKeyDown={(e) => {
             // isComposing: Enter can confirm a word while typing with some keyboards.
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return
@@ -54,7 +63,12 @@ export function ChatInput({ value, busy, inputRef, onChange, onSend }: ChatInput
           <SendHorizontal className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-      <p className="mt-2 text-center text-xs text-zinc-500">AI can make mistakes. Do not share private information.</p>
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+        <p className="truncate text-zinc-500">AI can make mistakes. Do not share private info.</p>
+        <span id="chat-char-count" className={cn("shrink-0 tabular-nums", counterTone)}>
+          {charCount.toLocaleString("en-US")} / {MAX_MESSAGE_LENGTH.toLocaleString("en-US")}
+        </span>
+      </div>
     </form>
   )
 }
