@@ -1,7 +1,7 @@
 export const GENERAL_SUGGESTIONS = [
   "What courses are available?",
   "How much is D5 Masterclass?",
-  "Which course is best for beginners?",
+  "About ArchTipsBox & how to contact?",
   "Compare D5 and Enscape Masterclass",
   "តើមានវគ្គសិក្សាអ្វីខ្លះ?",
 ] as const

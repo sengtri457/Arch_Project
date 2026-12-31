@@ -22,12 +22,14 @@ import {
   type PublicCourseSummary,
   type PublicLessonSummary,
   type PublicModuleSummary,
+  type PublicProjectSummary,
+  type PublicSubscriptionPlanSummary,
   type QuestionAnalysis,
   type RestrictedChatbotField,
 } from "@/lib/chatbot/types"
 
 describe("chatbot types and API contracts", () => {
-  it("defines all 11 approved intents with value/list parity", () => {
+  it("defines all 12 approved intents with value/list parity", () => {
     const expected = [
       "COURSE_LIST",
       "COURSE_DETAILS",
@@ -39,9 +41,10 @@ describe("chatbot types and API contracts", () => {
       "COURSE_COMPARE",
       "INSTRUCTOR_INFO",
       "GENERAL_COURSE_QUESTION",
+      "WEBSITE_INFO",
       "UNKNOWN",
     ]
-    expect(CHAT_INTENTS).toHaveLength(11)
+    expect(CHAT_INTENTS).toHaveLength(12)
     expect([...CHAT_INTENTS]).toEqual(expected)
     expect(Object.values(ChatIntent)).toEqual(expected)
   })
@@ -81,6 +84,8 @@ describe("chatbot types and API contracts", () => {
     expectTypeOf<Extract<keyof PublicCourseDetail, RestrictedChatbotField>>().toEqualTypeOf<never>()
     expectTypeOf<Extract<keyof PublicModuleSummary, RestrictedChatbotField>>().toEqualTypeOf<never>()
     expectTypeOf<Extract<keyof PublicLessonSummary, RestrictedChatbotField>>().toEqualTypeOf<never>()
+    expectTypeOf<Extract<keyof PublicProjectSummary, RestrictedChatbotField>>().toEqualTypeOf<never>()
+    expectTypeOf<Extract<keyof PublicSubscriptionPlanSummary, RestrictedChatbotField>>().toEqualTypeOf<never>()
   })
 
   it("aligns public DTOs with actual Supabase column names and types", () => {

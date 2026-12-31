@@ -32,7 +32,7 @@ vi.mock("@/components/chatbot/ChatBot", () => ({
 import { ChatHeader, formatCourseContextLabel } from "@/components/chatbot/ChatHeader"
 import { ChatInput } from "@/components/chatbot/ChatInput"
 import { ChatLoading } from "@/components/chatbot/ChatLoading"
-import { ChatMessage, isSafeCourseSourceUrl } from "@/components/chatbot/ChatMessage"
+import { ChatMessage, isSafeChatSourceUrl, isSafeCourseSourceUrl } from "@/components/chatbot/ChatMessage"
 import {
   ChatSuggestions,
   COURSE_PAGE_SUGGESTIONS,
@@ -82,6 +82,15 @@ describe("ChatMessage", () => {
     expect(isSafeCourseSourceUrl("/courses/../admin")).toBe(false)
     expect(isSafeCourseSourceUrl("javascript:alert(1)")).toBe(false)
     expect(isSafeCourseSourceUrl("https://evil.example/courses/d5")).toBe(false)
+    expect(isSafeChatSourceUrl("/about")).toBe(true)
+    expect(isSafeChatSourceUrl("/pricing")).toBe(true)
+    expect(isSafeChatSourceUrl("/projects/modern-villa")).toBe(true)
+    expect(isSafeChatSourceUrl("/#contact")).toBe(true)
+    expect(isSafeChatSourceUrl("/admin")).toBe(false)
+    expect(isSafeChatSourceUrl("/api/chat")).toBe(false)
+    expect(isSafeChatSourceUrl("/courses/../admin")).toBe(false)
+    expect(isSafeChatSourceUrl("javascript:alert(1)")).toBe(false)
+    expect(isSafeChatSourceUrl("https://evil.example/about")).toBe(false)
 
     const userHtml = renderToStaticMarkup(
       React.createElement(ChatMessage, {
@@ -98,6 +107,8 @@ describe("ChatMessage", () => {
         content: '<img src=x onerror=alert(1)> D5 is $49.99 USD.',
         sources: [
           { id: "1", title: "D5 Masterclass", url: "/courses/d5-masterclass" },
+          { id: "5", title: "About ArchTipsBox", url: "/about" },
+          { id: "6", title: "Admin", url: "/admin" },
           { id: "2", title: "Bad Scheme", url: "javascript:alert(1)" },
           { id: "3", title: "Traversal", url: "/courses/../admin" },
           { id: "4", title: "External", url: "https://evil.example/course" },
@@ -108,6 +119,8 @@ describe("ChatMessage", () => {
     expect(assistantHtml).toContain("&lt;img src=x onerror=alert(1)&gt;")
     expect(assistantHtml).not.toContain("<img ")
     expect(assistantHtml).toContain('href="/courses/d5-masterclass"')
+    expect(assistantHtml).toContain('href="/about"')
+    expect(assistantHtml).not.toContain('href="/admin"')
     expect(assistantHtml).not.toContain("javascript:alert(1)")
     expect(assistantHtml).not.toContain("/courses/../admin")
     expect(assistantHtml).not.toContain("https://evil.example")
@@ -166,7 +179,7 @@ describe("ChatSuggestions", () => {
       })
     )
     for (const prompt of GENERAL_SUGGESTIONS) {
-      expect(generalHtml).toContain(prompt)
+      expect(generalHtml).toContain(prompt.replaceAll("&", "&amp;"))
     }
 
     const courseHtml = renderToStaticMarkup(

@@ -37,6 +37,7 @@ const makeCourse = (id: string, title: string, slug: string, extra: MockCourseRo
 })
 
 let mockCourses: MockCourseRow[] = []
+let mockProjects: MockCourseRow[] = []
 let mockDbError: { message: string } | null = null
 let mockRpcHandler: (name: string, params: Record<string, unknown>) => Promise<RpcResult>
 let supabaseClientOptions: Array<Record<string, unknown>> = []
@@ -46,20 +47,30 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: (_url: string, _key: string, options: Record<string, unknown>) => {
     supabaseClientOptions.push(options)
     return {
-      from: () => {
+      from: (table: string) => {
+        const filters: Array<[string, unknown]> = []
         const query = {
           select: () => query,
           eq: (column: string, value: unknown) => {
-            lastFilter = [column, value]
+            if (table === "courses") lastFilter = [column, value]
+            filters.push([column, value])
             return query
           },
           order: () => query,
-          limit: async () => ({
-            data: mockDbError
-              ? null
-              : mockCourses.filter((row) => !lastFilter || row[lastFilter[0]] === lastFilter[1]),
-            error: mockDbError,
-          }),
+          limit: async () => {
+            const rows =
+              table === "projects"
+                ? mockProjects
+                : table === "subscription_plans"
+                  ? []
+                  : mockCourses
+            return {
+              data: mockDbError
+                ? null
+                : rows.filter((row) => filters.every(([col, val]) => row[col] === val)),
+              error: mockDbError,
+            }
+          },
         }
         return query
       },
@@ -120,6 +131,7 @@ beforeEach(() => {
       price: "999.00",
     }),
   ]
+  mockProjects = []
   mockDbError = null
   supabaseClientOptions = []
   lastFilter = null
@@ -833,6 +845,63 @@ describe("hallucination & business-rule audit (BR-04, BR-05, BR-06, BR-07, BR-10
     expect(br10.json.success).toBe(false)
     if (!br10.json.success) {
       expect(br10.json.error.code).toBe("AI_UNAVAILABLE")
+    }
+  })
+
+  it("never exposes unpublished projects or restricted project fields in WEBSITE_INFO even with admin cookies", async () => {
+    mockProjects = [
+      {
+        project_id: "proj-pub",
+        slug: "public-villa",
+        title: "Public Villa",
+        category: "Exterior",
+        software_used: "D5 Render",
+        year: "2026",
+        location: "Phnom Penh",
+        is_featured: true,
+        is_published: true,
+        downloadable_asset_url: "RESTRICTED_PROJ_ASSET",
+        required_plan_id: 99,
+        created_by: "admin-owner-id",
+        client: "Secret Corporate Client",
+      },
+      {
+        project_id: "proj-draft",
+        slug: "unpublished-tower",
+        title: "Unpublished Secret Tower",
+        is_published: false,
+      },
+    ]
+
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("WEBSITE_INFO"))
+      .mockResolvedValueOnce(aiReply("We showcase Public Villa in our portfolio."))
+
+    const res = await sendChat(
+      { message: "Show me your portfolio projects" },
+      {
+        headers: {
+          Cookie: "sb-access-token=admin-jwt; sb-admin-verified=admin-uuid",
+          Authorization: "Bearer admin-token",
+        },
+      }
+    )
+
+    expect(res.status).toBe(200)
+    assertSecurityHeaders(res.headers)
+    const sent = JSON.stringify(fetchMock.mock.calls)
+    const returned = JSON.stringify(res.json)
+    expect(sent).toContain("Public Villa")
+    for (const forbidden of [
+      "Unpublished Secret Tower",
+      "RESTRICTED_PROJ_ASSET",
+      "admin-owner-id",
+      "Secret Corporate Client",
+      "admin-jwt",
+      "admin-token",
+    ]) {
+      expect(sent).not.toContain(forbidden)
+      expect(returned).not.toContain(forbidden)
     }
   })
 })

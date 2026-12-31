@@ -1,4 +1,4 @@
-import { buildTrustedContext } from "@/lib/chatbot/context-builder"
+import { buildTrustedContext, buildTrustedWebsiteContext } from "@/lib/chatbot/context-builder"
 import {
   enrichPublishedCourseDetail,
   listPublishedCourses,
@@ -8,7 +8,8 @@ import {
 } from "@/lib/chatbot/course-service"
 import { sanitizeLogMessage } from "@/lib/chatbot/errors"
 import { analyzeQuestion } from "@/lib/chatbot/intent-service"
-import { fixedReplies, generateGroundedResponse } from "@/lib/chatbot/response-service"
+import { fixedReplies, generateGroundedResponse, type FactCourseLike } from "@/lib/chatbot/response-service"
+import { getPublicWebsiteInfo, selectWebsiteSources } from "@/lib/chatbot/site-info-service"
 import type {
   ChatAnswer,
   ChatIntent,
@@ -74,6 +75,29 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
   })
 
   if (intent === "UNKNOWN") return reply(fixedReplies.outOfScope(message))
+
+  if (intent === "WEBSITE_INFO") {
+    const snapshot = await getPublicWebsiteInfo()
+    const sources = selectWebsiteSources(message, snapshot.projects)
+    const trustedContext = buildTrustedWebsiteContext({ snapshot, sources })
+    const planFacts: FactCourseLike[] = snapshot.plans.map((plan) => ({
+      title: plan.name,
+      price: plan.price_usd,
+      duration: plan.billing_interval === "monthly" ? "1 month" : plan.billing_interval,
+    }))
+    const response = await generateGroundedResponse({
+      request,
+      trustedContext,
+      courses: [],
+      factCourses: planFacts,
+      fallbackAnswer: fixedReplies.websiteOverview(message),
+    })
+    return {
+      ...response,
+      sources: trustedContext.sources.slice(0, MAX_SOURCES),
+    }
+  }
+
   if (catalog.length === 0) return reply(fixedReplies.noCourses(message))
 
   const matched: PublicCourseSummary[] = []

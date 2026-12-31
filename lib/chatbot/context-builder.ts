@@ -8,6 +8,7 @@ import type {
   PublicCourseSummary,
   PublicModuleSummary,
   TrustedCourseContextResult,
+  WebsiteInfoSnapshot,
 } from "@/lib/chatbot/types"
 
 export const MAX_CONTEXT_CHARS = 12_000
@@ -288,6 +289,83 @@ export function buildTrustedContext({
     intent,
     contextText,
     sources: deriveSources(courses, ambiguous),
+    truncated,
+  }
+}
+
+export interface TrustedWebsiteContextInput {
+  snapshot: WebsiteInfoSnapshot
+  sources: CourseSourceReference[]
+  maxContextChars?: number
+}
+
+/**
+ * Formats verified ArchTipsBox website facts, live subscription plans, and published
+ * portfolio projects into a delimited untrusted-data context block.
+ */
+export function buildTrustedWebsiteContext({
+  snapshot,
+  sources,
+  maxContextChars = MAX_CONTEXT_CHARS,
+}: TrustedWebsiteContextInput): TrustedCourseContextResult {
+  const { site, plans, projects } = snapshot
+  const safeProjects = projects.slice(0, 12).map((project) => ({
+    title: sanitizeUntrustedText(project.title, 120) ?? "",
+    slug: sanitizeUntrustedText(project.slug, 100) ?? "",
+    category: sanitizeUntrustedText(project.category, 60),
+    software: sanitizeUntrustedText(project.software_used, 100),
+    year: sanitizeUntrustedText(project.year, 20),
+    location: sanitizeUntrustedText(project.location, 80),
+    isFeatured: project.is_featured,
+  }))
+  const safePlans = plans.slice(0, 10).map((plan) => ({
+    code: sanitizeUntrustedText(plan.plan_code, 40) ?? "",
+    name: sanitizeUntrustedText(plan.name, 80) ?? "",
+    price: formatPrice(plan.price_usd),
+    billingInterval: sanitizeUntrustedText(plan.billing_interval, 40) ?? "monthly",
+  }))
+
+  const makePayload = (projectSlice: number) => ({
+    intent: "WEBSITE_INFO",
+    website: {
+      name: site.name,
+      legalName: site.legalName,
+      founder: site.founder,
+      established: site.established,
+      location: site.location,
+      summary: sanitizeUntrustedText(site.summary, 300),
+      services: sanitizeStringList([...site.services], 8, 120),
+      stats: site.stats,
+      contact: site.contact,
+      socialChannels: sanitizeStringList([...site.socialChannels], 10, 80),
+      payments: {
+        currency: site.payments.currency,
+        options: sanitizeStringList([...site.payments.options], 6, 100),
+        methods: sanitizeStringList([...site.payments.methods], 6, 100),
+      },
+      certificates: sanitizeUntrustedText(site.certificates, 240),
+      refundPolicy: sanitizeUntrustedText(site.refundPolicy, 220),
+      privacySummary: sanitizeUntrustedText(site.privacySummary, 240),
+      platformFeatures: sanitizeStringList([...site.platformFeatures], 8, 120),
+    },
+    subscriptionPlans: safePlans,
+    featuredProjects: safeProjects.slice(0, projectSlice),
+  })
+
+  let contextText = wrapUntrustedPayload(makePayload(safeProjects.length))
+  let truncated = false
+  if (contextText.length > maxContextChars) {
+    truncated = true
+    contextText = wrapUntrustedPayload(makePayload(Math.min(4, safeProjects.length)))
+  }
+  if (contextText.length > maxContextChars) {
+    contextText = wrapUntrustedPayload(makePayload(0))
+  }
+
+  return {
+    intent: "WEBSITE_INFO",
+    contextText,
+    sources: sources.slice(0, MAX_CONTEXT_SOURCES),
     truncated,
   }
 }

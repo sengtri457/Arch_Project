@@ -57,6 +57,7 @@ The **ArchTipsBox Course Information Chatbot** is a grounded, bilingual (**Engli
 
 - **Languages:** English (`"en"`) and Khmer (`"km"`), detected automatically per request.
 - **Public Catalog Questions:** Listing courses, course details, exact USD pricing, duration, difficulty level, instructor, syllabus/lessons, published prerequisites, multi-course comparison (up to 4 courses), and multi-turn follow-ups (latest 6 turns).
+- **ArchTipsBox Website Info (`WEBSITE_INFO`):** Studio/founder info, services, contact details & business hours, social channels, live subscription plans (`public.subscription_plans`), published portfolio projects (`public.projects`), payment methods (Bakong KHQR, Gumroad), certificates, Play/Arcade/Jams, and Terms/Privacy summaries with safe internal links.
 - **Safe Fallbacks:** Out-of-scope refusal, missing-course notification, ambiguous-match clarification, missing-prerequisite notice, and graceful `502`/`500` recovery without fabricated answers.
 
 ## Known MVP Limitations

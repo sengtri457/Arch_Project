@@ -25,7 +25,7 @@ interface ChatErrorState {
 }
 
 const WELCOME =
-  "Hello! I'm the ArchTipsBox Course Assistant. I can help you explore available courses, check prices, understand course content, and compare learning options in English or Khmer.\n\nWhat would you like to know?"
+  "Hello! I'm the ArchTipsBox Assistant. I can help with courses, prices, comparisons, and ArchTipsBox website info (studio, pricing plans, payments, certificates & contact) in English or Khmer.\n\nWhat would you like to know?"
 
 export interface ChatWidgetProps {
   defaultOpen?: boolean

@@ -22,7 +22,7 @@ interface ChatHeaderProps {
 export function ChatHeader({ canReset, courseSlug, onReset, onClose }: ChatHeaderProps) {
   const subtitle = courseSlug
     ? `Viewing: ${formatCourseContextLabel(courseSlug)}`
-    : "Courses, prices, syllabus & levels (EN / ខ្មែរ)"
+    : "Courses, studio info, pricing & contact (EN / ខ្មែរ)"
 
   return (
     <header className="flex items-center gap-3 border-b border-zinc-800 py-2.5 pl-4 pr-2">
