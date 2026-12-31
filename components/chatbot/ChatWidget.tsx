@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
+import { buildChatPayload, sendChatRequest } from "@/components/chatbot/chat-client"
 import { getPageCourse, isChatHidden } from "@/components/chatbot/chat-visibility"
 import { ChatBot } from "@/components/chatbot/ChatBot"
 import { ChatHeader } from "@/components/chatbot/ChatHeader"
@@ -9,7 +10,7 @@ import { ChatInput } from "@/components/chatbot/ChatInput"
 import { ChatLoading } from "@/components/chatbot/ChatLoading"
 import { ChatMessage } from "@/components/chatbot/ChatMessage"
 import { ChatSuggestions } from "@/components/chatbot/ChatSuggestions"
-import { MAX_HISTORY_LENGTH, MAX_HISTORY_MESSAGES, type ChatResponse, type ChatSource } from "@/lib/chatbot/types"
+import type { ChatSource } from "@/lib/chatbot/types"
 
 interface Message {
   id: number
@@ -18,9 +19,13 @@ interface Message {
   sources?: ChatSource[]
 }
 
+interface ChatErrorState {
+  message: string
+  canRetry: boolean
+}
+
 const WELCOME =
   "Hello! I'm the ArchTipsBox Course Assistant. I can help you explore available courses, check prices, understand course content, and compare learning options in English or Khmer.\n\nWhat would you like to know?"
-const NETWORK_ERROR = "Could not reach the assistant. Check your connection and try again."
 
 export interface ChatWidgetProps {
   defaultOpen?: boolean
@@ -32,18 +37,29 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ChatErrorState | null>(null)
+  const [retryCountdown, setRetryCountdown] = useState(0)
 
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const launcherRef = useRef<HTMLButtonElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const requestRef = useRef<AbortController | null>(null)
+  const inFlightRef = useRef(false)
   const nextId = useRef(1)
 
   const hidden = isChatHidden(pathname)
   const pageCourse = getPageCourse(pathname)
+  const coolingDown = retryCountdown > 0
 
   useEffect(() => () => requestRef.current?.abort(), [])
+
+  useEffect(() => {
+    if (!coolingDown) return
+    const timer = window.setInterval(() => {
+      setRetryCountdown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [coolingDown])
 
   useEffect(() => {
     if (open && !hidden) inputRef.current?.focus()
@@ -71,43 +87,50 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
 
   /** Sends the last message of `thread`; the ones before it are the history. */
   const ask = async (thread: Message[]) => {
+    if (thread.length === 0 || inFlightRef.current) return
+    const payload = buildChatPayload(thread, pageCourse)
+    if (!payload) return
+
     const controller = new AbortController()
+    inFlightRef.current = true
     requestRef.current = controller
     setBusy(true)
     setError(null)
+    setRetryCountdown(0)
+
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: thread[thread.length - 1].content,
-          history: thread
-            .slice(0, -1)
-            .slice(-MAX_HISTORY_MESSAGES)
-            .map(({ role, content }) => ({ role, content: content.slice(0, MAX_HISTORY_LENGTH) })),
-          pageCourse,
-        }),
-      })
-      const json: ChatResponse | null = await res.json().catch(() => null)
+      const result = await sendChatRequest(payload, { signal: controller.signal })
       if (controller.signal.aborted) return
-      if (json?.success && json.data) {
-        const { answer, sources } = json.data
-        setMessages([...thread, { id: nextId.current++, role: "assistant", content: answer, sources }])
-      } else {
-        setError(json?.error?.message ?? "Something went wrong. Please try again.")
+
+      if (result.ok) {
+        setMessages([
+          ...thread,
+          { id: nextId.current++, role: "assistant", content: result.data.answer, sources: result.data.sources },
+        ])
+      } else if (!result.aborted) {
+        if (!result.canRetry) {
+          // Restore unaccepted drafts (HTTP 400) so the student can edit without duplicating bubbles.
+          setMessages(thread.slice(0, -1))
+          setDraft(payload.message)
+        }
+        setError({ message: result.message, canRetry: result.canRetry })
+        if (result.retryAfterSeconds !== null) {
+          setRetryCountdown(result.retryAfterSeconds)
+        }
       }
-    } catch {
-      if (!controller.signal.aborted) setError(NETWORK_ERROR)
     } finally {
-      if (requestRef.current === controller) setBusy(false)
+      if (requestRef.current === controller) {
+        requestRef.current = null
+        inFlightRef.current = false
+        setBusy(false)
+      }
     }
   }
 
   const send = (text: string) => {
     const content = text.trim()
-    if (!content || busy) return
-    // After a failed question, a new question replaces it.
+    if (!content || busy || inFlightRef.current || retryCountdown > 0) return
+    // After a failed question, a new question replaces it so bubbles never duplicate.
     const answered = messages.at(-1)?.role === "user" ? messages.slice(0, -1) : messages
     const thread: Message[] = [...answered, { id: nextId.current++, role: "user", content }]
     setMessages(thread)
@@ -116,11 +139,30 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
     inputRef.current?.focus()
   }
 
+  const retry = () => {
+    if (busy || inFlightRef.current || retryCountdown > 0 || messages.length === 0) return
+    inputRef.current?.focus()
+    void ask(messages)
+  }
+
+  const editFailedMessage = () => {
+    const last = messages.at(-1)
+    if (last?.role === "user") {
+      setDraft(last.content)
+      setMessages(messages.slice(0, -1))
+    }
+    setError(null)
+    setRetryCountdown(0)
+    inputRef.current?.focus()
+  }
+
   const reset = () => {
     requestRef.current?.abort()
     requestRef.current = null
+    inFlightRef.current = false
     setMessages([])
     setError(null)
+    setRetryCountdown(0)
     setBusy(false)
     inputRef.current?.focus()
   }
@@ -168,7 +210,9 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
       >
         {messages.length === 0 && <ChatBot size={88} className="chat-bot-float mx-auto" />}
         <ChatMessage role="assistant" content={WELCOME} />
-        {messages.length === 0 && <ChatSuggestions onCoursePage={Boolean(pageCourse)} disabled={busy} onPick={send} />}
+        {messages.length === 0 && (
+          <ChatSuggestions onCoursePage={Boolean(pageCourse)} disabled={busy || coolingDown} onPick={send} />
+        )}
         {messages.map((m) => (
           <ChatMessage
             key={m.id}
@@ -182,22 +226,36 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
         {busy && <ChatLoading />}
         {error && (
           <div role="alert" className="rounded-2xl border border-red-500/40 bg-red-500/10 px-3.5 py-3 text-sm text-red-200">
-            <p>{error}</p>
-            <button
-              type="button"
-              onClick={() => {
-                // This button goes away, so keep the keyboard focus inside the chat.
-                inputRef.current?.focus()
-                void ask(messages)
-              }}
-              className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-red-400/50 px-4 font-semibold text-white transition-colors hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-red-300"
-            >
-              Try again
-            </button>
+            <p>{error.message}</p>
+            {error.canRetry && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy || coolingDown}
+                  onClick={retry}
+                  className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-red-400/50 px-4 font-semibold text-white transition-colors hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-red-300 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {coolingDown ? `Try again in ${retryCountdown}s` : "Try again"}
+                </button>
+                <button
+                  type="button"
+                  onClick={editFailedMessage}
+                  className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-zinc-600 px-4 font-medium text-zinc-200 transition-colors hover:bg-zinc-800/80 hover:text-white focus-visible:outline-2 focus-visible:outline-[#9ACD32]"
+                >
+                  Edit message
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
-      <ChatInput value={draft} busy={busy} inputRef={inputRef} onChange={setDraft} onSend={() => send(draft)} />
+      <ChatInput
+        value={draft}
+        busy={busy || coolingDown}
+        inputRef={inputRef}
+        onChange={setDraft}
+        onSend={() => send(draft)}
+      />
     </section>
   )
 }
