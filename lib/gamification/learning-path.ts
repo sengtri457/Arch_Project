@@ -103,7 +103,7 @@ export function extractStageWatermark(
   return { num, word }
 }
 
-function toPhnomPenhDayKey(date: Date): string {
+export function toPhnomPenhDayKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: PHNOM_PENH_TZ,
     year: "numeric",

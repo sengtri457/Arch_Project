@@ -1,9 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { usePathname } from "next/navigation"
 import { ArrowUp } from "lucide-react"
+import { isChatHidden } from "@/components/chatbot/chat-visibility"
+import { cn } from "@/lib/utils"
 
 export function ScrollToTopButton() {
+  const pathname = usePathname()
   const [isVisible, setIsVisible] = useState(false)
   const [mounted, setMounted] = useState(false)
 
@@ -35,7 +39,7 @@ export function ScrollToTopButton() {
   if (!mounted) return null
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
+    <div className={cn("fixed right-6 z-50", isChatHidden(pathname) ? "bottom-6" : "bottom-28")}>
       {isVisible && (
         <button
           onClick={scrollToTop}

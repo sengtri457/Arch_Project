@@ -25,6 +25,8 @@ const SECTIONS: { title: string; body: string[] }[] = [
       "Learning data: course enrollments, lesson watch progress, exercise submissions, scores, and certificates.",
       "Payment metadata: transaction references, amounts, billing numbers, and promo codes. We do not store bank card details; payments are processed through Bakong KHQR channels.",
       "Usage data: pages visited and basic analytics collected through Vercel Analytics.",
+      "Site traffic data: pages viewed, links or buttons clicked, and the website that sent you here. We link these to a random ID saved in your browser, never to your name or account. We delete them after 180 days, and we skip browsers that send Do Not Track.",
+      "Portfolio and Render Jam uploads: images and text you choose to submit. Published portfolios, shared badges and jam entries are visible to other people.",
       "Contact form messages you send us, including name, email, company, and message content.",
     ],
   },
@@ -39,6 +41,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: "4. Service Providers",
     body: [
       "We rely on Supabase (database, authentication, storage), Vercel (hosting and analytics), Bakong (payment network), and video hosting providers to operate the Services. These providers process data on our behalf under their own privacy terms.",
+      "The course chat uses DeepSeek, an AI provider. When you send a chat message, we send that message, the recent messages of the same chat and public course information to DeepSeek to write the answer. We do not add your name, email, payment details or enrollment records, and we do not store the chat. Please do not write private information in the chat.",
     ],
   },
   {
