@@ -19,11 +19,13 @@ import {
   type PublicLessonSummary,
   type PublicModuleSummary,
   type PublicPrerequisiteCourseRef,
+  type PublicShowcaseProjectSummary,
 } from "@/lib/chatbot/types"
 
 export const PUBLIC_COURSE_BASE_COLUMNS =
   "course_id, slug, title, description, category, difficulty, duration, price, features, instructor, software_used, lessons, students"
 export const PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE = `${PUBLIC_COURSE_BASE_COLUMNS}, prerequisite_course_id`
+export const PUBLIC_COURSE_COLUMNS_FULL = `${PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE}, showcase_projects`
 export const MAX_PUBLISHED_COURSES = 100
 export const MAX_SEARCH_RESULTS = 10
 export const MAX_SEARCH_TERM_LENGTH = 100
@@ -96,8 +98,62 @@ function parseStringList(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string")
 }
 
+function isMissingShowcaseColumnError(error: { code?: string; message?: string }): boolean {
+  return error.code === "42703" && Boolean(error.message?.includes("showcase_projects"))
+}
+
 function isMissingPrerequisiteColumnError(error: { code?: string; message?: string }): boolean {
   return error.code === "42703" || Boolean(error.message?.includes("prerequisite_course_id"))
+}
+
+interface CourseQueryError {
+  code?: string
+  message?: string
+}
+
+interface CourseQueryResult<TData> {
+  data: TData
+  error: CourseQueryError | null
+}
+
+async function readCourseQueryWithFallback<TData>(
+  read: (columns: string) => PromiseLike<CourseQueryResult<TData>>
+): Promise<CourseQueryResult<TData>> {
+  let result = await read(PUBLIC_COURSE_COLUMNS_FULL)
+  if (result.error && isMissingShowcaseColumnError(result.error)) {
+    result = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
+  }
+  if (result.error && isMissingPrerequisiteColumnError(result.error)) {
+    result = await read(PUBLIC_COURSE_BASE_COLUMNS)
+  }
+  return result
+}
+
+function parsePublicShowcaseProjects(raw: unknown): PublicShowcaseProjectSummary[] {
+  if (!Array.isArray(raw)) return []
+  const items: PublicShowcaseProjectSummary[] = []
+  for (const entry of raw) {
+    if (items.length >= 6) break
+    if (!entry || typeof entry !== "object") continue
+    const record = entry as Record<string, unknown>
+    const title = asTrimmedStringOrNull(record.title)?.slice(0, 120)
+    const description = asTrimmedStringOrNull(record.description)?.slice(0, 240)
+    if (!title || !description) continue
+
+    const category = asTrimmedStringOrNull(record.category)?.slice(0, 48) ?? "Project"
+    const scope = asTrimmedStringOrNull(record.scope)?.slice(0, 120) ?? null
+    const skills = parseStringList(record.skills)
+      .map((item) => item.trim().slice(0, 56))
+      .filter(Boolean)
+      .slice(0, 8)
+    const software = parseStringList(record.software)
+      .map((item) => item.trim().slice(0, 40))
+      .filter(Boolean)
+      .slice(0, 6)
+
+    items.push({ title, category, scope, description, skills, software })
+  }
+  return items
 }
 
 /**
@@ -124,6 +180,7 @@ function toPublicCourseSummary(row: RawCourseRow): PublicCourseSummary {
     lessons: parseNonNegativeInt(row.lessons),
     students: parseNonNegativeInt(row.students),
     prerequisite_course_id: asTrimmedStringOrNull(row.prerequisite_course_id),
+    showcase_projects: parsePublicShowcaseProjects(row.showcase_projects),
   }
 }
 
@@ -179,11 +236,7 @@ export async function listPublishedCourses(
       .order("title")
       .limit(MAX_PUBLISHED_COURSES)
 
-  let { data, error } = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
-  // The prerequisite column arrives with the gamification v1 migration.
-  if (error && isMissingPrerequisiteColumnError(error)) {
-    ;({ data, error } = await read(PUBLIC_COURSE_BASE_COLUMNS))
-  }
+  const { data, error } = await readCourseQueryWithFallback(read)
   if (error) {
     throw new CourseDataError(error.message || "Failed to list published courses")
   }
@@ -223,10 +276,7 @@ export async function findPublishedCourseByIdOrSlug(
       .eq("is_published", true)
       .maybeSingle()
 
-  let { data, error } = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
-  if (error && isMissingPrerequisiteColumnError(error)) {
-    ;({ data, error } = await read(PUBLIC_COURSE_BASE_COLUMNS))
-  }
+  const { data, error } = await readCourseQueryWithFallback(read)
   if (error) {
     throw new CourseDataError(error.message || "Failed to find published course")
   }
@@ -255,10 +305,7 @@ export async function searchPublishedCourses(
       .order("title")
       .limit(MAX_SEARCH_RESULTS)
 
-  let { data, error } = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
-  if (error && isMissingPrerequisiteColumnError(error)) {
-    ;({ data, error } = await read(PUBLIC_COURSE_BASE_COLUMNS))
-  }
+  const { data, error } = await readCourseQueryWithFallback(read)
   if (error) {
     throw new CourseDataError(error.message || "Failed to search published courses")
   }

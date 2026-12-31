@@ -3,6 +3,7 @@ import { buildAnswerPrompt } from "@/lib/ai/prompts"
 import { AiError, type AiOptions } from "@/lib/ai/types"
 import { formatPrice } from "@/lib/chatbot/context-builder"
 import { containsSqlPayload, sanitizeClassifierHistory } from "@/lib/chatbot/intent-service"
+import type { ChatFallbackReason } from "@/lib/chatbot/telemetry"
 import type {
   ChatIntent,
   ChatLanguage,
@@ -181,6 +182,7 @@ export function cleanAnswer(text: string): string {
 export interface GenerateAnswerOptions {
   intent?: ChatIntent
   fallbackAnswer?: string
+  onFallback?: (reason: Exclude<ChatFallbackReason, "none" | "zero_ai">) => void
   aiOptions?: Omit<AiOptions, "json">
 }
 
@@ -206,6 +208,7 @@ export async function generateAnswer(
   } catch (err) {
     // The model replied with something cut off or empty: verified DB facts are still known.
     if (err instanceof AiError && err.reason === "bad_response") {
+      options?.onFallback?.("bad_response")
       return fallback
     }
     throw err
@@ -213,11 +216,13 @@ export async function generateAnswer(
 
   if (!answer || containsUnsafeOutput(answer)) {
     console.warn("[Chat] Replaced an empty or unsafe generated answer")
+    options?.onFallback?.("unsafe_output")
     return fallback
   }
 
   if (usesOnlyKnownValues(answer, context, request.message, courses)) return answer
   console.warn("[Chat] Replaced an answer that had a price or duration not in the database")
+  options?.onFallback?.("unverified_value")
   return fallback
 }
 
@@ -227,6 +232,7 @@ export interface GroundedResponseInput {
   courses: ReadonlyArray<PublicCourseDetail>
   factCourses?: ReadonlyArray<FactCourseLike>
   fallbackAnswer?: string
+  onFallback?: (reason: Exclude<ChatFallbackReason, "none" | "zero_ai">) => void
   notFound?: string[]
   ambiguousCount?: number
   aiOptions?: Omit<AiOptions, "json">
@@ -242,6 +248,7 @@ export async function generateGroundedResponse({
   courses,
   factCourses,
   fallbackAnswer,
+  onFallback,
   notFound = [],
   ambiguousCount = 0,
   aiOptions,
@@ -288,6 +295,7 @@ export async function generateGroundedResponse({
     {
       intent: trustedContext.intent,
       fallbackAnswer,
+      onFallback,
       aiOptions,
     }
   )

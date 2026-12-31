@@ -107,6 +107,55 @@ function projectModules(
   }))
 }
 
+const DIFFICULTY_RANK: Record<string, number> = {
+  beginner: 0,
+  intermediate: 1,
+  advanced: 2,
+}
+
+/**
+ * Builds a deterministic recommended learning-path summary ordered by difficulty
+ * and live prerequisite links (never naming unpublished prerequisites).
+ */
+export function buildLearningPathSummary(catalog: ReadonlyArray<PublicCourseSummary>) {
+  const byId = new Map(catalog.map((course) => [course.course_id, course]))
+  const sorted = [...catalog].sort((a, b) => {
+    const aHasPrereq = a.prerequisite_course_id && byId.has(a.prerequisite_course_id) ? 1 : 0
+    const bHasPrereq = b.prerequisite_course_id && byId.has(b.prerequisite_course_id) ? 1 : 0
+    if (aHasPrereq !== bHasPrereq) return aHasPrereq - bHasPrereq
+    const aRank = a.difficulty ? (DIFFICULTY_RANK[a.difficulty] ?? 3) : 3
+    const bRank = b.difficulty ? (DIFFICULTY_RANK[b.difficulty] ?? 3) : 3
+    if (aRank !== bRank) return aRank - bRank
+    return a.title.localeCompare(b.title)
+  })
+
+  return sorted.slice(0, 20).map((course) => {
+    const prereq = course.prerequisite_course_id ? byId.get(course.prerequisite_course_id) : undefined
+    return {
+      title: sanitizeUntrustedText(course.title, 120) ?? "",
+      slug: sanitizeUntrustedText(course.slug, 100) ?? "",
+      difficulty: course.difficulty,
+      price: formatPrice(course.price),
+      duration: sanitizeUntrustedText(course.duration, 80),
+      software: sanitizeUntrustedText(course.software_used, 100),
+      prerequisiteTitle: prereq ? sanitizeUntrustedText(prereq.title, 120) : null,
+    }
+  })
+}
+
+function projectShowcaseProjects(course: PublicCourseDetail, compact: boolean) {
+  const list = course.showcase_projects ?? []
+  if (list.length === 0) return []
+  return list.slice(0, compact ? 3 : 6).map((project) => ({
+    title: sanitizeUntrustedText(project.title, 100) ?? "",
+    category: sanitizeUntrustedText(project.category, 40) ?? "Project",
+    scope: sanitizeUntrustedText(project.scope, 80),
+    description: sanitizeUntrustedText(project.description, compact ? 100 : 180) ?? "",
+    skills: sanitizeStringList(project.skills, compact ? 4 : 8, 40),
+    software: sanitizeStringList(project.software, compact ? 4 : 6, 36),
+  }))
+}
+
 function projectCourseForIntent(
   course: PublicCourseDetail,
   intent: ChatIntent,
@@ -149,7 +198,8 @@ function projectCourseForIntent(
       return { title, slug, difficulty, prerequisite, freeTextPrerequisites: null }
     case "INSTRUCTOR_INFO":
       return { title, slug, instructor, category, software }
-    case "COURSE_CONTENT":
+    case "COURSE_CONTENT": {
+      const showcaseProjects = omitModules ? [] : projectShowcaseProjects(course, compact)
       return {
         title,
         slug,
@@ -157,8 +207,11 @@ function projectCourseForIntent(
         moduleCount,
         learningOutcomes,
         ...(modules !== undefined ? { modules } : {}),
+        ...(showcaseProjects.length > 0 ? { showcaseProjects } : {}),
       }
-    case "COURSE_COMPARE":
+    }
+    case "COURSE_COMPARE": {
+      const showcaseProjects = omitModules ? [] : projectShowcaseProjects(course, true)
       return {
         title,
         slug,
@@ -176,13 +229,16 @@ function projectCourseForIntent(
           .slice(0, compact ? 6 : MAX_MODULES_IN_CONTEXT)
           .map((m) => sanitizeUntrustedText(m.title, 100))
           .filter((t): t is string => t !== null),
+        ...(showcaseProjects.length > 0 ? { showcaseProjects } : {}),
       }
+    }
     case "COURSE_LIST":
       return { title, slug, price, duration, difficulty, category, software }
     case "COURSE_DETAILS":
     case "GENERAL_COURSE_QUESTION":
     case "UNKNOWN":
-    default:
+    default: {
+      const showcaseProjects = omitModules ? [] : projectShowcaseProjects(course, compact)
       return {
         title,
         slug,
@@ -201,7 +257,9 @@ function projectCourseForIntent(
         prerequisite,
         learningOutcomes,
         ...(modules !== undefined ? { modules } : {}),
+        ...(showcaseProjects.length > 0 ? { showcaseProjects } : {}),
       }
+    }
   }
 }
 
@@ -263,12 +321,18 @@ export function buildTrustedContext({
     .map((c) => sanitizeUntrustedText(c.title, 120))
     .filter((t): t is string => t !== null)
 
+  const includeLearningPath =
+    catalog.length > 0 &&
+    (intent === "GENERAL_COURSE_QUESTION" || intent === "COURSE_LIST" || intent === "COURSE_COMPARE")
+  const learningPath = includeLearningPath ? buildLearningPathSummary(catalog) : undefined
+
   const buildPayload = (compact: boolean, omitModules: boolean): Record<string, unknown> => ({
     intent,
     courses: courses.map((course) => projectCourseForIntent(course, intent, compact, omitModules)),
     ...(intent === "COURSE_COMPARE"
       ? { comparisonAxes: [...COMPARISON_AXES], comparisonCapped: Boolean(capped) }
       : {}),
+    ...(learningPath && !omitModules ? { learningPath } : {}),
     notFound: sanitizedNotFound,
     ambiguous: sanitizedAmbiguous,
     allCourseTitles,

@@ -166,6 +166,15 @@ export interface PublicModuleSummary {
   lessons: PublicLessonSummary[]
 }
 
+export interface PublicShowcaseProjectSummary {
+  title: string
+  category: string
+  scope: string | null
+  description: string
+  skills: string[]
+  software: string[]
+}
+
 /** Allowlisted public course summary aligned with `public.courses` columns. */
 export interface PublicCourseSummary {
   course_id: string
@@ -182,6 +191,7 @@ export interface PublicCourseSummary {
   lessons: number | null
   students: number | null
   prerequisite_course_id: string | null
+  showcase_projects?: PublicShowcaseProjectSummary[]
 }
 
 /** Allowlisted public course detail DTO including published syllabus and prerequisite ref. */

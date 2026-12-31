@@ -8,8 +8,18 @@ import {
 } from "@/lib/chatbot/course-service"
 import { sanitizeLogMessage } from "@/lib/chatbot/errors"
 import { analyzeQuestion } from "@/lib/chatbot/intent-service"
-import { fixedReplies, generateGroundedResponse, type FactCourseLike } from "@/lib/chatbot/response-service"
+import {
+  detectChatLanguage,
+  fixedReplies,
+  generateGroundedResponse,
+  type FactCourseLike,
+} from "@/lib/chatbot/response-service"
 import { getPublicWebsiteInfo, selectWebsiteSources } from "@/lib/chatbot/site-info-service"
+import {
+  createUsageAccumulator,
+  recordChatMetric,
+  type ChatFallbackReason,
+} from "@/lib/chatbot/telemetry"
 import type {
   ChatAnswer,
   ChatIntent,
@@ -63,18 +73,45 @@ async function enrichCourseSafely(
 
 /** Question -> intent -> approved query -> verified context -> checked answer. */
 export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> {
+  const startedAt = Date.now()
+  const usage = createUsageAccumulator()
+  const language = detectChatLanguage(request.message)
   const { message } = request
+  let fallbackReason: ChatFallbackReason = "none"
+
   const catalog = await listPublishedCourses()
   const requestedSlug = request.pageCourse?.toLowerCase()
   const pageCourse = requestedSlug ? catalog.find((c) => c.slug.toLowerCase() === requestedSlug) : undefined
-  const { intent, courseNames, requiresMultipleCourses } = await analyzeQuestion(request, catalog, pageCourse)
-  const reply = (answer: string, sources: CourseSourceReference[] = []): ChatAnswer => ({
-    answer,
-    intent,
-    sources: sources.slice(0, MAX_SOURCES),
-  })
+  const { intent, courseNames, requiresMultipleCourses } = await analyzeQuestion(
+    request,
+    catalog,
+    pageCourse,
+    { aiOptions: { onUsage: usage.onUsage } }
+  )
 
-  if (intent === "UNKNOWN") return reply(fixedReplies.outOfScope(message))
+  const reply = (
+    answer: string,
+    sources: CourseSourceReference[] = [],
+    reason: ChatFallbackReason = fallbackReason
+  ): ChatAnswer => {
+    const trimmedSources = sources.slice(0, MAX_SOURCES)
+    recordChatMetric({
+      intent,
+      language,
+      latencyMs: Date.now() - startedAt,
+      status: 200,
+      ...usage.snapshot(),
+      fallbackReason: reason,
+      sourceCount: trimmedSources.length,
+    })
+    return {
+      answer,
+      intent,
+      sources: trimmedSources,
+    }
+  }
+
+  if (intent === "UNKNOWN") return reply(fixedReplies.outOfScope(message), [], "zero_ai")
 
   if (intent === "WEBSITE_INFO") {
     const snapshot = await getPublicWebsiteInfo()
@@ -91,14 +128,15 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
       courses: [],
       factCourses: planFacts,
       fallbackAnswer: fixedReplies.websiteOverview(message),
+      onFallback: (reason) => {
+        fallbackReason = reason
+      },
+      aiOptions: { onUsage: usage.onUsage },
     })
-    return {
-      ...response,
-      sources: trustedContext.sources.slice(0, MAX_SOURCES),
-    }
+    return reply(response.answer, trustedContext.sources)
   }
 
-  if (catalog.length === 0) return reply(fixedReplies.noCourses(message))
+  if (catalog.length === 0) return reply(fixedReplies.noCourses(message), [], "zero_ai")
 
   const matched: PublicCourseSummary[] = []
   const matchedIds = new Set<string>()
@@ -126,15 +164,19 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
   if (matched.length === 0 && ambiguous.length > 0) {
     const candidates = ambiguous.flatMap((entry) => entry.candidates)
     const uniqueCandidates = [...new Map(candidates.map((c) => [c.course_id, c])).values()]
-    return reply(fixedReplies.whichCourse(message, uniqueCandidates), toSummarySources(uniqueCandidates))
+    return reply(
+      fixedReplies.whichCourse(message, uniqueCandidates),
+      toSummarySources(uniqueCandidates),
+      "zero_ai"
+    )
   }
   if (matched.length === 0 && notFound.length > 0) {
-    return reply(fixedReplies.notFound(message, notFound, catalog), toSummarySources(catalog))
+    return reply(fixedReplies.notFound(message, notFound, catalog), toSummarySources(catalog), "zero_ai")
   }
 
   const wantsCatalog = CATALOG_INTENTS.has(intent) || requiresMultipleCourses
   if (matched.length === 0 && !wantsCatalog && catalog.length > 1) {
-    return reply(fixedReplies.whichCourse(message, catalog), toSummarySources(catalog))
+    return reply(fixedReplies.whichCourse(message, catalog), toSummarySources(catalog), "zero_ai")
   }
 
   // "Compare D5 with the others" names one course but needs all of them.
@@ -162,13 +204,14 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
     courses: enrichedCourses,
     notFound,
     ambiguousCount: ambiguous.length,
+    onFallback: (reason) => {
+      fallbackReason = reason
+    },
+    aiOptions: { onUsage: usage.onUsage },
   })
 
   if (!useCatalog) {
-    return {
-      ...response,
-      sources: response.sources.slice(0, MAX_SOURCES),
-    }
+    return reply(response.answer, response.sources)
   }
 
   const answerLower = response.answer.toLowerCase()
@@ -177,11 +220,8 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
   )
   const sources =
     mentionedSources.length === 0 && intent === "COURSE_LIST"
-      ? response.sources.slice(0, MAX_SOURCES)
-      : mentionedSources.slice(0, MAX_SOURCES)
+      ? response.sources
+      : mentionedSources
 
-  return {
-    ...response,
-    sources,
-  }
+  return reply(response.answer, sources)
 }
