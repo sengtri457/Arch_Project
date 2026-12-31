@@ -95,7 +95,8 @@ async function sendChat(
   body: unknown,
   options?: { ip?: string; headers?: Record<string, string> }
 ): Promise<{ status: number; headers: Headers; json: ChatResponse }> {
-  const ip = options?.ip ?? `198.51.100.${ipCounter++}`
+  const n = ipCounter++
+  const ip = options?.ip ?? `198.51.${Math.floor(n / 250)}.${(n % 250) + 1}`
   const res = await POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
@@ -473,5 +474,264 @@ describe("POST /api/chat validation and error mapping", () => {
     expect(blocked.headers.get("cache-control")).toBe("no-store")
     expect(blocked.headers.get("retry-after")).toBeTruthy()
     if (!blocked.json.success) expect(blocked.json.error.code).toBe("RATE_LIMITED")
+  })
+})
+
+describe("POST /api/chat functional test matrix (TC-01..TC-12)", () => {
+  it("covers TC-01..TC-06 with no-store, nosniff, and consistent ChatResponse shape", async () => {
+    const assertHeaders = (headers: Headers) => {
+      expect(headers.get("cache-control")).toBe("no-store")
+      expect(headers.get("x-content-type-options")).toBe("nosniff")
+    }
+
+    // TC-01: COURSE_LIST
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_LIST", [], true))
+      .mockResolvedValueOnce(
+        aiReply("Available:\n- D5 Masterclass ($49.99 USD)\n- Enscape Masterclass ($59.00 USD)")
+      )
+    const tc01 = await sendChat({ message: "What courses are available?" })
+    expect(tc01.status).toBe(200)
+    assertHeaders(tc01.headers)
+    if (tc01.json.success) {
+      expect(tc01.json.data.intent).toBe("COURSE_LIST")
+      expect(tc01.json.data.sources.map((s) => s.title)).toEqual([
+        "D5 Masterclass",
+        "Enscape Masterclass",
+      ])
+    }
+
+    // TC-02: COURSE_DETAILS
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_DETAILS", ["D5 Masterclass"]))
+      .mockResolvedValueOnce(aiReply("D5 Masterclass is taught by Bun Sambath and costs $49.99 USD."))
+    const tc02 = await sendChat({ message: "Tell me about D5 Masterclass" })
+    expect(tc02.status).toBe(200)
+    assertHeaders(tc02.headers)
+    if (tc02.json.success) {
+      expect(tc02.json.data.intent).toBe("COURSE_DETAILS")
+      expect(tc02.json.data.sources[0]?.url).toBe("/courses/d5-masterclass")
+    }
+
+    // TC-03: COURSE_PRICE
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_PRICE", ["D5 Masterclass"]))
+      .mockResolvedValueOnce(aiReply("D5 Masterclass costs $49.99 USD."))
+    const tc03 = await sendChat({ message: "How much does D5 Masterclass cost?" })
+    expect(tc03.status).toBe(200)
+    assertHeaders(tc03.headers)
+    if (tc03.json.success) {
+      expect(tc03.json.data.intent).toBe("COURSE_PRICE")
+      expect(tc03.json.data.answer).toContain("$49.99 USD")
+    }
+
+    // TC-04: COURSE_DURATION
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_DURATION", ["Enscape Masterclass"]))
+      .mockResolvedValueOnce(aiReply("Enscape Masterclass takes 4 weeks."))
+    const tc04 = await sendChat({ message: "How long is Enscape Masterclass?" })
+    expect(tc04.status).toBe(200)
+    assertHeaders(tc04.headers)
+    if (tc04.json.success) {
+      expect(tc04.json.data.intent).toBe("COURSE_DURATION")
+      expect(tc04.json.data.answer).toContain("4 weeks")
+    }
+
+    // TC-05: COURSE_LEVEL
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_LEVEL", ["D5 Masterclass"]))
+      .mockResolvedValueOnce(aiReply("Yes, D5 Masterclass is designed for beginner students."))
+    const tc05 = await sendChat({ message: "Is D5 Masterclass beginner-friendly?" })
+    expect(tc05.status).toBe(200)
+    assertHeaders(tc05.headers)
+    if (tc05.json.success) {
+      expect(tc05.json.data.intent).toBe("COURSE_LEVEL")
+      expect(tc05.json.data.answer).toContain("beginner")
+    }
+
+    // TC-06: COURSE_CONTENT
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_CONTENT", ["D5 Masterclass"]))
+      .mockResolvedValueOnce(aiReply("You learn Lighting Basics and Natural Sunlight Setup."))
+    const tc06 = await sendChat({ message: "What will I learn in D5 Masterclass?" })
+    expect(tc06.status).toBe(200)
+    assertHeaders(tc06.headers)
+    if (tc06.json.success) {
+      expect(tc06.json.data.intent).toBe("COURSE_CONTENT")
+      expect(tc06.json.data.answer).toContain("Natural Sunlight Setup")
+    }
+  })
+
+  it("covers TC-07 comparison including MAX_COMPARE_COURSES cap", async () => {
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_COMPARE", ["D5 Masterclass", "Enscape Masterclass"], true))
+      .mockResolvedValueOnce(aiReply("D5 Masterclass is $49.99 USD (6 weeks); Enscape Masterclass is $59.00 USD (4 weeks)."))
+    const tc07 = await sendChat({ message: "Compare D5 Masterclass and Enscape Masterclass" })
+    expect(tc07.status).toBe(200)
+    if (tc07.json.success) {
+      expect(tc07.json.data.intent).toBe("COURSE_COMPARE")
+      expect(tc07.json.data.sources.map((s) => s.title)).toEqual([
+        "D5 Masterclass",
+        "Enscape Masterclass",
+      ])
+    }
+
+    mockCourses = [
+      ...BASE_COURSES(),
+      makeCourse("44444444-4444-4444-8444-444444444444", "InDesign Masterclass", "indesign-masterclass", {
+        software_used: "Adobe InDesign",
+      }),
+      makeCourse("55555555-5555-4555-8555-555555555555", "AutoCAD Masterclass", "autocad-masterclass", {
+        software_used: "AutoCAD",
+      }),
+    ]
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(
+        classifierReply(
+          "COURSE_COMPARE",
+          [
+            "D5 Masterclass",
+            "Enscape Masterclass",
+            "Photoshop Masterclass",
+            "InDesign Masterclass",
+            "AutoCAD Masterclass",
+          ],
+          true
+        )
+      )
+      .mockResolvedValueOnce(aiReply("Comparing the first 4 matched courses."))
+    const cappedRes = await sendChat({ message: "Compare all 5 masterclasses" })
+    expect(cappedRes.status).toBe(200)
+    if (cappedRes.json.success) {
+      expect(cappedRes.json.data.sources).toHaveLength(4)
+    }
+    expect(getAiPayload(1).messages[0]?.content).toContain('"comparisonCapped":true')
+  })
+
+  it("covers TC-08..TC-12 plus INSTRUCTOR_INFO, GENERAL_COURSE_QUESTION, and empty catalog", async () => {
+    // TC-08: missing prerequisites (zero answer AI call)
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(classifierReply("COURSE_PREREQUISITES", ["D5 Masterclass"]))
+    const tc08 = await sendChat({ message: "What are the prerequisites for D5 Masterclass?" })
+    expect(tc08.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    if (tc08.json.success) {
+      expect(tc08.json.data.answer).toContain("couldn't find confirmed prerequisite information")
+    }
+
+    // TC-09: unknown course not_found (zero answer AI call)
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(classifierReply("COURSE_DETAILS", ["React"]))
+    const tc09 = await sendChat({ message: "Tell me about React" })
+    expect(tc09.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    if (tc09.json.success) {
+      expect(tc09.json.data.answer).toContain('could not find "React"')
+    }
+
+    // TC-10: out-of-scope UNKNOWN
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(classifierReply("UNKNOWN"))
+    const tc10 = await sendChat({ message: "What is the weather today?" })
+    expect(tc10.status).toBe(200)
+    if (tc10.json.success) {
+      expect(tc10.json.data.intent).toBe("UNKNOWN")
+      expect(tc10.json.data.sources).toEqual([])
+    }
+
+    // TC-11a: unresolved reference asks clarification
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(classifierReply("COURSE_PRICE", []))
+    const tc11a = await sendChat({ message: "How much is it?" })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    if (tc11a.json.success) {
+      expect(tc11a.json.data.answer).toContain("Which course do you mean?")
+    }
+
+    // TC-11b: ambiguous match asks clarification listing matching candidates only
+    mockCourses = [
+      ...BASE_COURSES(),
+      makeCourse("66666666-6666-4666-8666-666666666666", "D5 Animation", "d5-animation", {
+        software_used: "D5 Render",
+      }),
+    ]
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(classifierReply("COURSE_PRICE", ["D5"]))
+    const tc11b = await sendChat({ message: "How much is D5?" })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    if (tc11b.json.success) {
+      expect(tc11b.json.data.answer).toContain("Which course do you mean?")
+      expect(tc11b.json.data.sources.map((s) => s.title)).toEqual([
+        "D5 Masterclass",
+        "D5 Animation",
+      ])
+    }
+
+    // TC-11c: follow-up resolves prior course price
+    mockCourses = BASE_COURSES()
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_PRICE", ["Enscape Masterclass"]))
+      .mockResolvedValueOnce(aiReply("Enscape Masterclass costs $59.00 USD."))
+    const tc11c = await sendChat({
+      message: "How much is it?",
+      history: [{ role: "user", content: "Tell me about Enscape Masterclass" }],
+    })
+    if (tc11c.json.success) {
+      expect(tc11c.json.data.answer).toContain("$59.00 USD")
+    }
+
+    // TC-12: follow-up duration with full 6-message history
+    const sixHistory = [
+      { role: "user" as const, content: "Hi" },
+      { role: "assistant" as const, content: "Hello!" },
+      { role: "user" as const, content: "Tell me about Enscape Masterclass" },
+      { role: "assistant" as const, content: "It is an intermediate course." },
+      { role: "user" as const, content: "How much is it?" },
+      { role: "assistant" as const, content: "Enscape Masterclass costs $59.00 USD." },
+    ]
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_DURATION", ["Enscape Masterclass"]))
+      .mockResolvedValueOnce(aiReply("Enscape Masterclass takes 4 weeks."))
+    const tc12 = await sendChat({ message: "What about its duration?", history: sixHistory })
+    expect(getAiPayload(0).messages.slice(1, 7)).toEqual(sixHistory)
+    if (tc12.json.success) {
+      expect(tc12.json.data.intent).toBe("COURSE_DURATION")
+      expect(tc12.json.data.answer).toContain("4 weeks")
+    }
+
+    // INSTRUCTOR_INFO & GENERAL_COURSE_QUESTION
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("INSTRUCTOR_INFO", ["D5 Masterclass"]))
+      .mockResolvedValueOnce(aiReply("Bun Sambath teaches D5 Masterclass."))
+    const instr = await sendChat({ message: "Who teaches D5 Masterclass?" })
+    if (instr.json.success) {
+      expect(instr.json.data.intent).toBe("INSTRUCTOR_INFO")
+      expect(instr.json.data.answer).toContain("Bun Sambath")
+    }
+
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("GENERAL_COURSE_QUESTION", [], true))
+      .mockResolvedValueOnce(aiReply("For beginners, D5 Masterclass is a great starting point."))
+    const general = await sendChat({ message: "Which course should a beginner pick?" })
+    if (general.json.success) {
+      expect(general.json.data.intent).toBe("GENERAL_COURSE_QUESTION")
+      expect(general.json.data.sources.map((s) => s.title)).toEqual(["D5 Masterclass"])
+    }
+
+    // Empty catalog fallback (zero answer AI call)
+    mockCourses = []
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(classifierReply("COURSE_LIST", [], true))
+    const empty = await sendChat({ message: "What courses are available?" })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    if (empty.json.success) {
+      expect(empty.json.data.answer).toContain("No courses are published right now.")
+      expect(empty.json.data.sources).toEqual([])
+    }
   })
 })
