@@ -31,8 +31,12 @@ const titleList = (courses: ReadonlyArray<{ title: string }>) =>
 export const fixedReplies = {
   outOfScope: (message: string) =>
     isKhmer(message)
-      ? "ខ្ញុំជួយឆ្លើយតែសំណួរអំពីវគ្គសិក្សារបស់ Archtipsbox ប៉ុណ្ណោះ ដូចជាតម្លៃ រយៈពេល និងមេរៀន។ តើអ្នកចង់ដឹងអំពីវគ្គណា?"
-      : "I can only help with questions about Archtipsbox courses, such as prices, duration and lessons. Which course would you like to know about?",
+      ? "ខ្ញុំជួយឆ្លើយតែសំណួរអំពីវគ្គសិក្សា និងព័ត៌មានគេហទំព័រ Archtipsbox ប៉ុណ្ណោះ ដូចជាតម្លៃ មេរៀន គម្រោង និងការទាក់ទង។ តើអ្នកចង់ដឹងអំពីអ្វី?"
+      : "I can only help with questions about Archtipsbox courses and website info, such as prices, lessons, contact details, and plans. What would you like to know?",
+  websiteOverview: (message: string) =>
+    isKhmer(message)
+      ? "Archtipsbox Studio & Academy ជាស្ទូឌីយោរចនាស្ថាបត្យកម្ម 3D និងបណ្ដុះបណ្ដាលនៅភ្នំពេញ បង្កើតដោយ Bun Sambath។ ទាក់ទងតាមអ៊ីមែល archtipsbox@gmail.com ឬ Telegram @architectstipbox។"
+      : "Archtipsbox Studio & Academy is an architectural visualization studio and training academy in Phnom Penh, Cambodia, founded by Bun Sambath. Contact us at archtipsbox@gmail.com or Telegram @architectstipbox.",
   whichCourse: (message: string, options: ReadonlyArray<{ title: string }>) =>
     `${isKhmer(message) ? "តើអ្នកចង់សួរអំពីវគ្គណា?" : "Which course do you mean?"}\n${titleList(options)}`,
   notFound: (
@@ -176,6 +180,7 @@ export function cleanAnswer(text: string): string {
 
 export interface GenerateAnswerOptions {
   intent?: ChatIntent
+  fallbackAnswer?: string
   aiOptions?: Omit<AiOptions, "json">
 }
 
@@ -185,6 +190,7 @@ export async function generateAnswer(
   courses: ReadonlyArray<FactCourseLike>,
   options?: GenerateAnswerOptions
 ): Promise<string> {
+  const fallback = options?.fallbackAnswer ?? buildFactAnswer(request.message, courses)
   let answer: string
   try {
     answer = cleanAnswer(
@@ -200,25 +206,27 @@ export async function generateAnswer(
   } catch (err) {
     // The model replied with something cut off or empty: verified DB facts are still known.
     if (err instanceof AiError && err.reason === "bad_response") {
-      return buildFactAnswer(request.message, courses)
+      return fallback
     }
     throw err
   }
 
   if (!answer || containsUnsafeOutput(answer)) {
     console.warn("[Chat] Replaced an empty or unsafe generated answer")
-    return buildFactAnswer(request.message, courses)
+    return fallback
   }
 
   if (usesOnlyKnownValues(answer, context, request.message, courses)) return answer
   console.warn("[Chat] Replaced an answer that had a price or duration not in the database")
-  return buildFactAnswer(request.message, courses)
+  return fallback
 }
 
 export interface GroundedResponseInput {
   request: ChatRequest
   trustedContext: TrustedCourseContextResult
-  courses: PublicCourseDetail[]
+  courses: ReadonlyArray<PublicCourseDetail>
+  factCourses?: ReadonlyArray<FactCourseLike>
+  fallbackAnswer?: string
   notFound?: string[]
   ambiguousCount?: number
   aiOptions?: Omit<AiOptions, "json">
@@ -232,6 +240,8 @@ export async function generateGroundedResponse({
   request,
   trustedContext,
   courses,
+  factCourses,
+  fallbackAnswer,
   notFound = [],
   ambiguousCount = 0,
   aiOptions,
@@ -271,10 +281,16 @@ export async function generateGroundedResponse({
     }
   }
 
-  const answer = await generateAnswer(request, trustedContext.contextText, courses, {
-    intent: trustedContext.intent,
-    aiOptions,
-  })
+  const answer = await generateAnswer(
+    request,
+    trustedContext.contextText,
+    factCourses ?? courses,
+    {
+      intent: trustedContext.intent,
+      fallbackAnswer,
+      aiOptions,
+    }
+  )
 
   return {
     answer,

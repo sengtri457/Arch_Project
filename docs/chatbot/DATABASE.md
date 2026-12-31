@@ -40,6 +40,13 @@ Queried via `PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE` (falls back cleanly to `PU
 
 > Note: There is **no** free-text `prerequisites` column on `public.courses`.
 
+### `public.subscription_plans` & `public.projects` (`WEBSITE_INFO`)
+
+Queried by `lib/chatbot/site-info-service.ts` using the same stateless `anon` client (`cache: "no-store"`):
+
+- **`public.subscription_plans`** (`.eq("is_active", true)`): `plan_id`, `plan_code`, `name`, `price_usd`, `billing_interval`.
+- **`public.projects`** (`.eq("is_published", true)`): `project_id`, `slug`, `title`, `category`, `software_used`, `year`, `location`, `is_featured` (strictly strips `downloadable_asset_url`, `required_plan_id`, `created_by`, `client`, and `price`).
+
 ### Syllabus RPCs (`course_modules` & `lessons`)
 
 Because `public.lessons` has no `anon` RLS `SELECT` policy, syllabus retrieval goes exclusively through RPCs **after** verifying the parent course is published:

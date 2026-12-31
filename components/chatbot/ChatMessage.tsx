@@ -3,9 +3,34 @@ import { ArrowUpRight } from "lucide-react"
 import type { ChatSource } from "@/lib/chatbot/types"
 import { cn } from "@/lib/utils"
 
+const ALLOWED_SITE_PATHS = new Set([
+  "/about",
+  "/courses",
+  "/projects",
+  "/pricing",
+  "/student-work",
+  "/play",
+  "/arcade",
+  "/jams",
+  "/quest",
+  "/skill-tree",
+  "/media",
+  "/terms",
+  "/privacy",
+  "/#contact",
+])
+
+const COURSE_OR_PROJECT_SLUG_PATTERN = /^\/(?:courses|projects)\/[a-z0-9-]+$/i
+
 /** Allows only relative canonical course links and blocks traversal or external schemes. */
 export function isSafeCourseSourceUrl(url: string): boolean {
   return url.startsWith("/courses/") && !url.includes("..")
+}
+
+/** Allows verified public ArchTipsBox internal links (courses, projects, and site pages). */
+export function isSafeChatSourceUrl(url: string): boolean {
+  if (!url || !url.startsWith("/") || url.includes("..") || url.includes("\\")) return false
+  return ALLOWED_SITE_PATHS.has(url) || COURSE_OR_PROJECT_SLUG_PATTERN.test(url)
 }
 
 interface ChatMessageProps {
@@ -17,7 +42,7 @@ interface ChatMessageProps {
 
 export function ChatMessage({ role, content, sources = [], onOpenSource }: ChatMessageProps) {
   const mine = role === "user"
-  const safeSources = sources.filter((source) => isSafeCourseSourceUrl(source.url))
+  const safeSources = sources.filter((source) => isSafeChatSourceUrl(source.url))
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", mine ? "items-end" : "items-start")}>
@@ -31,7 +56,7 @@ export function ChatMessage({ role, content, sources = [], onOpenSource }: ChatM
         {content}
       </p>
       {safeSources.length > 0 && (
-        <ul className="flex max-w-full flex-wrap gap-2" aria-label="Courses in this answer">
+        <ul className="flex max-w-full flex-wrap gap-2" aria-label="Relevant ArchTipsBox links">
           {safeSources.map((source) => (
             <li key={source.id} className="max-w-full">
               <Link

@@ -33,6 +33,7 @@ export const CHAT_INTENTS = [
   "COURSE_COMPARE",
   "INSTRUCTOR_INFO",
   "GENERAL_COURSE_QUESTION",
+  "WEBSITE_INFO",
   "UNKNOWN",
 ] as const
 
@@ -47,6 +48,7 @@ export const ChatIntent = {
   COURSE_COMPARE: "COURSE_COMPARE",
   INSTRUCTOR_INFO: "INSTRUCTOR_INFO",
   GENERAL_COURSE_QUESTION: "GENERAL_COURSE_QUESTION",
+  WEBSITE_INFO: "WEBSITE_INFO",
   UNKNOWN: "UNKNOWN",
 } as const
 
@@ -303,4 +305,64 @@ export interface TrustedCourseContextResult {
   /** Verified course references derived deterministically from DB slugs. */
   sources: CourseSourceReference[]
   truncated: boolean
+}
+
+export interface PublicSubscriptionPlanSummary {
+  plan_id: number
+  plan_code: string
+  name: string
+  price_usd: number
+  billing_interval: string
+}
+
+/** Allowlisted public portfolio project metadata (no assets, plan gates, client, or creator IDs). */
+export interface PublicProjectSummary {
+  project_id: string
+  slug: string
+  title: string
+  category: string | null
+  software_used: string | null
+  year: string | null
+  location: string | null
+  is_featured: boolean
+  url: string
+}
+
+export interface ArchTipsBoxSiteProfile {
+  name: string
+  legalName: string
+  founder: string
+  established: string
+  location: string
+  summary: string
+  services: readonly string[]
+  stats: {
+    experience: string
+    projectsDelivered: string
+    studentsTrained: string
+    softwareMastered: string
+  }
+  contact: {
+    email: string
+    telegram: string
+    phone: string
+    location: string
+    businessHours: string
+  }
+  socialChannels: readonly string[]
+  payments: {
+    currency: "USD"
+    options: readonly string[]
+    methods: readonly string[]
+  }
+  certificates: string
+  refundPolicy: string
+  privacySummary: string
+  platformFeatures: readonly string[]
+}
+
+export interface WebsiteInfoSnapshot {
+  site: ArchTipsBoxSiteProfile
+  plans: PublicSubscriptionPlanSummary[]
+  projects: PublicProjectSummary[]
 }

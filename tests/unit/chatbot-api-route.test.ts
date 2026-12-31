@@ -46,6 +46,30 @@ const BASE_COURSES = (): MockCourseRow[] => [
 ]
 
 let mockCourses: MockCourseRow[] = BASE_COURSES()
+const mockPlans: MockCourseRow[] = [
+  { plan_id: 1, plan_code: "FREE", name: "Free tier access", price_usd: "0.00", billing_interval: "monthly", is_active: true },
+  { plan_id: 2, plan_code: "STUDENT_PRO", name: "Student Pro Plan", price_usd: "15.00", billing_interval: "monthly", is_active: true },
+]
+const mockProjects: MockCourseRow[] = [
+  {
+    project_id: "proj-1",
+    slug: "modern-villa",
+    title: "Modern Villa",
+    category: "Exterior",
+    software_used: "D5 Render",
+    year: "2026",
+    location: "Phnom Penh",
+    is_featured: true,
+    is_published: true,
+    downloadable_asset_url: "SECRET_PROJECT_ASSET",
+  },
+  {
+    project_id: "proj-2",
+    slug: "secret-tower",
+    title: "Secret Draft Tower",
+    is_published: false,
+  },
+]
 let mockDbError: { message: string } | null = null
 let mockRpcHandler: (name: string, params: Record<string, unknown>) => Promise<RpcResult>
 let rpcCalls: Array<{ name: string; params: Record<string, unknown> }> = []
@@ -53,20 +77,30 @@ let lastFilter: [string, unknown] | null = null
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    from: () => {
+    from: (table: string) => {
+      const filters: Array<[string, unknown]> = []
       const query = {
         select: () => query,
         eq: (column: string, value: unknown) => {
-          lastFilter = [column, value]
+          if (table === "courses") lastFilter = [column, value]
+          filters.push([column, value])
           return query
         },
         order: () => query,
-        limit: async () => ({
-          data: mockDbError
-            ? null
-            : mockCourses.filter((row) => !lastFilter || row[lastFilter[0]] === lastFilter[1]),
-          error: mockDbError,
-        }),
+        limit: async () => {
+          const sourceRows =
+            table === "subscription_plans"
+              ? mockPlans
+              : table === "projects"
+                ? mockProjects
+                : mockCourses
+          return {
+            data: mockDbError
+              ? null
+              : sourceRows.filter((row) => filters.every(([col, val]) => row[col] === val)),
+            error: mockDbError,
+          }
+        },
       }
       return query
     },
@@ -732,6 +766,68 @@ describe("POST /api/chat functional test matrix (TC-01..TC-12)", () => {
     if (empty.json.success) {
       expect(empty.json.data.answer).toContain("No courses are published right now.")
       expect(empty.json.data.sources).toEqual([])
+    }
+  })
+
+  it("answers WEBSITE_INFO in English and Khmer with live plans, safe projects, and verified internal links", async () => {
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("WEBSITE_INFO"))
+      .mockResolvedValueOnce(
+        aiReply("Archtipsbox was founded by Bun Sambath. Contact archtipsbox@gmail.com or Telegram @architectstipbox.")
+      )
+    const aboutRes = await sendChat({ message: "Who founded ArchTipsBox and how can I contact you?" })
+    expect(aboutRes.status).toBe(200)
+    if (aboutRes.json.success) {
+      expect(aboutRes.json.data.intent).toBe("WEBSITE_INFO")
+      expect(aboutRes.json.data.answer).toContain("archtipsbox@gmail.com")
+      expect(aboutRes.json.data.sources.map((s) => s.url)).toEqual(
+        expect.arrayContaining(["/about", "/#contact"])
+      )
+    }
+
+    // Blocks hallucinated subscription plan prices ($5) and uses verified fallback
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("WEBSITE_INFO"))
+      .mockResolvedValueOnce(aiReply("Student Pro Plan costs $5."))
+    const planRes = await sendChat({ message: "What subscription plans do you offer?" })
+    expect(planRes.status).toBe(200)
+    if (planRes.json.success) {
+      expect(planRes.json.data.intent).toBe("WEBSITE_INFO")
+      expect(planRes.json.data.answer).not.toContain("$5")
+      expect(planRes.json.data.answer).toContain("archtipsbox@gmail.com")
+      expect(planRes.json.data.sources.map((s) => s.url)).toContain("/pricing")
+    }
+
+    // Published project link included; draft project & downloadable asset stripped
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("WEBSITE_INFO"))
+      .mockResolvedValueOnce(aiReply("Featured project: Modern Villa built with D5 Render."))
+    const projectRes = await sendChat({ message: "Show me your Modern Villa project" })
+    expect(projectRes.status).toBe(200)
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("SECRET_PROJECT_ASSET")
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("Secret Draft Tower")
+    if (projectRes.json.success) {
+      expect(projectRes.json.data.sources.map((s) => s.url)).toEqual(
+        expect.arrayContaining(["/projects", "/projects/modern-villa"])
+      )
+    }
+
+    // Khmer WEBSITE_INFO reply
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("WEBSITE_INFO"))
+      .mockResolvedValueOnce(aiReply("Archtipsbox ជាស្ទូឌីយោរចនាស្ថាបត្យកម្ម 3D នៅភ្នំពេញ។"))
+    const kmRes = await sendChat({ message: "តើ Archtipsbox ជាអ្វី? ទាក់ទងតាមណា?" })
+    expect(kmRes.status).toBe(200)
+    if (kmRes.json.success) {
+      expect(kmRes.json.data.intent).toBe("WEBSITE_INFO")
+      expect(kmRes.json.data.answer).toMatch(/[\u1780-\u17FF]/)
+      expect(kmRes.json.data.sources.map((s) => s.url)).toEqual(
+        expect.arrayContaining(["/about", "/#contact"])
+      )
     }
   })
 })

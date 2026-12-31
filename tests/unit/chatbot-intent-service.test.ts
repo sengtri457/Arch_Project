@@ -93,7 +93,7 @@ describe("sanitizeClassifierHistory", () => {
 })
 
 describe("analyzeQuestion", () => {
-  it("classifies all 11 approved intents accurately", async () => {
+  it("classifies all 12 approved intents accurately", async () => {
     for (const intent of CHAT_INTENTS) {
       mockAskDeepSeekJson.mockResolvedValueOnce(
         JSON.stringify({
@@ -196,5 +196,22 @@ describe("analyzeQuestion", () => {
     }>
     expect(sentMessages.slice(1, 7)).toEqual(history)
     expect(sentMessages[7]).toEqual({ role: "user", content: "What about its duration?" })
+  })
+
+  it("classifies English and Khmer ArchTipsBox website questions as WEBSITE_INFO", async () => {
+    mockAskDeepSeekJson
+      .mockResolvedValueOnce(
+        JSON.stringify({ intent: "WEBSITE_INFO", courseNames: [], requiresMultipleCourses: false })
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({ intent: "WEBSITE_INFO", courseNames: [], requiresMultipleCourses: false })
+      )
+
+    const en = await analyzeQuestion({ message: "Who founded ArchTipsBox and how do I contact you?" }, catalog)
+    expect(en.intent).toBe("WEBSITE_INFO")
+    const km = await analyzeQuestion({ message: "តើ Archtipsbox ជាអ្វី? ទាក់ទងតាមណា?" }, catalog)
+    expect(km.intent).toBe("WEBSITE_INFO")
+    const systemPrompt = (mockAskDeepSeekJson.mock.calls[0][0] as Array<{ content: string }>)[0].content
+    expect(systemPrompt).toContain("WEBSITE_INFO")
   })
 })
