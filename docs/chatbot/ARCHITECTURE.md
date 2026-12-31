@@ -47,7 +47,8 @@ flowchart TD
 | `components/chatbot/chat-client.ts` | Client API | Pure client-safe helper importing only `@/lib/chatbot/types` (`buildChatPayload`, `parseRetryAfterSeconds`, `mapChatHttpFailure`, `sendChatRequest`). |
 | `components/chatbot/ChatWidget.tsx` | UI Shell | Floating launcher + responsive dialog, synchronous `inFlightRef` lock, `429` `Retry-After` countdown, `400` draft restoration, `Edit message` recovery, global `Escape` close with focus return. |
 | `components/chatbot/ChatHeader.tsx` | UI | Title (`ArchTipsBox Course Assistant`), dynamic `Viewing: <Course>` subtitle, conditional `Clear conversation` and `Close chat` controls. |
-| `components/chatbot/ChatMessage.tsx` | UI | Distinct user/assistant bubbles, pure React text rendering (zero `dangerouslySetInnerHTML`), `isSafeCourseSourceUrl()` filter for `/courses/` chips. |
+| `components/chatbot/ChatMessage.tsx` | UI | Distinct user/assistant bubbles, pure React text rendering (zero `dangerouslySetInnerHTML`), `isSafeChatSourceUrl()` filter for `/courses/`, `/projects/`, and verified site-page chips, plus contextual follow-up pills. |
+| `components/chatbot/follow-ups.ts` | UI | Deterministic bilingual (EN/KM) follow-up prompt chip generator (`getContextualFollowUps`) running client-side with zero extra API calls or tokens. |
 | `components/chatbot/ChatInput.tsx` | UI | Auto-resizing textarea (`useEffect`), `maxLength=1000`, live `tabular-nums` counter with warning tones, Enter-to-send (`isComposing`-safe). |
 | `components/chatbot/ChatSuggestions.tsx` | UI | Bilingual ArchTipsBox general and course-page starter prompts with disabled state. |
 | `components/chatbot/ChatLoading.tsx` | UI | Polite `role="status"` typing indicator. |

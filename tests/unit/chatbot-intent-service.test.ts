@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { buildClassifierPrompt } from "@/lib/ai/prompts"
 import { AiError } from "@/lib/ai/types"
 import { CHAT_INTENTS } from "@/lib/chatbot/types"
 import {
@@ -213,5 +214,26 @@ describe("analyzeQuestion", () => {
     expect(km.intent).toBe("WEBSITE_INFO")
     const systemPrompt = (mockAskDeepSeekJson.mock.calls[0][0] as Array<{ content: string }>)[0].content
     expect(systemPrompt).toContain("WEBSITE_INFO")
+  })
+
+  it("instructs preserving unlisted course/bootcamp names under course intents instead of UNKNOWN", async () => {
+    const prompt = buildClassifierPrompt(catalog)
+    expect(prompt).toContain("NOT in the catalog")
+    expect(prompt).toContain("React Native bootcamp")
+    expect(prompt).toContain("do NOT return UNKNOWN")
+
+    mockAskDeepSeekJson.mockResolvedValueOnce(
+      JSON.stringify({
+        intent: "COURSE_DETAILS",
+        courseNames: ["React Native bootcamp"],
+        requiresMultipleCourses: false,
+      })
+    )
+    const result = await analyzeQuestion({ message: "Tell me about React Native bootcamp" }, catalog)
+    expect(result).toEqual({
+      intent: "COURSE_DETAILS",
+      courseNames: ["React Native bootcamp"],
+      requiresMultipleCourses: false,
+    })
   })
 })

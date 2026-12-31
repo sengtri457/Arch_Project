@@ -53,4 +53,42 @@ describe("chatbot zero-PII telemetry", () => {
       expect(parsed).not.toHaveProperty(piiKey)
     }
   })
+
+  it("records error statuses with zero PII keys", () => {
+    const logger = vi.fn<(line: string) => void>()
+    recordChatMetric(
+      {
+        intent: "COURSE_PRICE",
+        language: "en",
+        latencyMs: 850,
+        status: 502,
+        promptTokens: 210,
+        completionTokens: 0,
+        totalTokens: 210,
+        aiCalls: 1,
+        fallbackReason: "none",
+        sourceCount: 0,
+      },
+      logger
+    )
+
+    expect(logger).toHaveBeenCalledTimes(1)
+    const line = logger.mock.calls[0]?.[0] ?? ""
+    const parsed = JSON.parse(line.replace("[ChatMetrics] ", "")) as Record<string, unknown>
+    expect(parsed).toEqual({
+      intent: "COURSE_PRICE",
+      language: "en",
+      latencyMs: 850,
+      status: 502,
+      promptTokens: 210,
+      completionTokens: 0,
+      totalTokens: 210,
+      aiCalls: 1,
+      fallbackReason: "none",
+      sourceCount: 0,
+    })
+    for (const piiKey of ["message", "answer", "email", "cookie", "token", "apiKey"]) {
+      expect(parsed).not.toHaveProperty(piiKey)
+    }
+  })
 })

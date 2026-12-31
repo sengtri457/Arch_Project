@@ -35,7 +35,7 @@ import { ChatLoading } from "@/components/chatbot/ChatLoading"
 import { ChatMessage, isSafeChatSourceUrl, isSafeCourseSourceUrl } from "@/components/chatbot/ChatMessage"
 import { ChatSuggestions, COURSE_PAGE_SUGGESTIONS, GENERAL_SUGGESTIONS } from "@/components/chatbot/ChatSuggestions"
 import { ChatWidget } from "@/components/chatbot/ChatWidget"
-import { getContextualFollowUps, MAX_FOLLOW_UPS } from "@/components/chatbot/follow-ups"
+import { detectFollowUpLanguage, getContextualFollowUps, MAX_FOLLOW_UPS } from "@/components/chatbot/follow-ups"
 
 beforeEach(() => {
   mockPathname = "/"
@@ -262,6 +262,9 @@ describe("static UI safety and scroll-to-top coordination audit", () => {
 
 describe("contextual follow-up chips", () => {
   it("generates bounded bilingual follow-ups, skips lastUserMessage, and renders pills safely", () => {
+    expect(detectFollowUpLanguage("How much is D5?")).toBe("en")
+    expect(detectFollowUpLanguage("តើ D5 តម្លៃប៉ុន្មាន?")).toBe("km")
+
     const enChips = getContextualFollowUps({
       intent: "COURSE_PRICE",
       answer: "D5 Masterclass costs $49.99 USD.",
@@ -270,7 +273,9 @@ describe("contextual follow-up chips", () => {
     })
     expect(enChips.length).toBeGreaterThan(0)
     expect(enChips.length).toBeLessThanOrEqual(MAX_FOLLOW_UPS)
-    expect(enChips.some((c) => c.includes("D5 Masterclass"))).toBe(true)
+    expect(enChips.every((c) => !/[\u1780-\u17FF]/.test(c))).toBe(true)
+    expect(enChips).toContain("What will I build in D5 Masterclass?")
+    expect(enChips).toContain("What payment methods do you accept?")
     expect(enChips).not.toContain("How long is D5 Masterclass?")
 
     const kmChips = getContextualFollowUps({

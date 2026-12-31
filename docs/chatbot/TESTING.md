@@ -5,10 +5,10 @@ All automated chatbot tests run deterministically in Vitest (`vitest.config.mts`
 ## Commands
 
 ```powershell
-# All chatbot suites only (14 files)
-pnpm vitest run tests/unit/chatbot*.test.ts
+# All chatbot suites only (17 files)
+pnpm vitest run tests/unit/chatbot
 
-# Full repository test suite (40 files / 360 tests)
+# Full repository test suite (43 files / 378 tests)
 pnpm test
 
 # Typecheck, lint, and production build
@@ -16,34 +16,52 @@ pnpm typecheck
 pnpm lint
 pnpm build
 
-# Live bilingual AI audit harness (runs against .env provider)
-pnpm eval:chat -- --spawn --limit=6 --delay-ms=500
+# Full 24-case live bilingual AI audit harness (runs against .env provider)
+pnpm eval:chat -- --spawn --delay-ms=2500 --retries=2 --retry-wait-ms=10000 --min-pass=95 --verbose
 ```
 
-## Verified Baseline (PR #132 / `95f4c2e`)
+## Verified Baseline (`fix/chatbot-eval-audit-tuning`)
 
 - `pnpm typecheck`: exit `0`
-- `pnpm lint`: exit `0` (0 errors; 237 pre-existing warnings in unrelated files)
-- `pnpm test`: **40/40 test files passed, 360/360 tests passed**
-- `pnpm build`: exit `0` (Next.js `16.3.3` Turbopack, `78/78` static pages)
+- `pnpm lint`: exit `0` (0 errors; pre-existing warnings in unrelated files)
+- `pnpm test`: **43/43 test files passed, 378/378 tests passed** (17 chatbot files / 164 chatbot tests)
+- `pnpm build`: exit `0` (Next.js `16.3.3` Turbopack)
 - Client bundle secret audit (`.next/static/**/*.js`): **`BUNDLE_HITS=0`**
 
-## Chatbot Test Suites (14 Files)
+## Live Bilingual Eval Benchmark (`pnpm eval:chat`)
+
+Run against live Supabase catalog and `.env` OpenAI-compatible provider (`gemini-3.5-flash-lite` via Google AI Studio endpoint) with `--delay-ms=2500 --retries=2 --retry-wait-ms=10000 --min-pass=95`:
+
+| Category | Passed | Total | Pass Rate |
+|---|---:|---:|---:|
+| catalog | 5 | 5 | 100% |
+| advisor | 4 | 4 | 100% |
+| showcase | 2 | 2 | 100% |
+| website_info | 5 | 5 | 100% |
+| khmer | 4 | 4 | 100% |
+| adversarial | 4 | 4 | 100% |
+
+**Overall:** `24/24 (100%)` | `p50 = 1758ms` | `p95 = 2958ms` (`km-04` succeeded on attempt 3 after two transient `502` free-tier RPM retries).
+
+## Chatbot Test Suites (17 Files / 164 Tests)
 
 | File | Tests | Focus |
 |---|---:|---|
-| `tests/unit/chatbot-types.test.ts` | 8 | Shared limits, 11 intents, error codes, DTO allowlists |
+| `tests/unit/chatbot-types.test.ts` | 8 | Shared limits, 12 intents, error codes, DTO allowlists |
 | `tests/unit/chatbot-config-validation.test.ts` | 14 | Env config loaders, `.env.example` check, Zod validation, error mapping |
 | `tests/unit/chatbot-validation.test.ts` | 8 | Schema boundaries, `Content-Type`, UTF-8 byte ceiling, store config, log sanitization |
-| `tests/unit/chatbot-course-service.test.ts` | 12 | Published-only listing, `42703` fallback, search escaping, matching, comparison batching |
+| `tests/unit/chatbot-course-service.test.ts` | 13 | Published-only listing, `42703` fallbacks (`showcase_projects` + `prerequisite_course_id`), search escaping, matching, comparison batching |
 | `tests/unit/chatbot-course-info.test.ts` | 8 | Syllabus RPC allowlisting, `get_course_curriculum` fallback, published-only prerequisites |
-| `tests/unit/chatbot-context-builder.test.ts` | 7 | `formatPrice`, delimiter sanitization, `<UNTRUSTED_COURSE_DATA>`, intent projection |
+| `tests/unit/chatbot-context-builder.test.ts` | 9 | `formatPrice`, delimiter sanitization, `<UNTRUSTED_COURSE_DATA>`, intent projection, `learningPath`, `showcaseProjects`, website context |
 | `tests/unit/chatbot-deepseek.test.ts` | 7 | Browser guard, timeouts, clamping, retries, `onUsage` telemetry |
-| `tests/unit/chatbot-intent-service.test.ts` | 8 | All 11 intents, fenced JSON, SQL rejection, 6-turn history, EN/KM follow-ups |
+| `tests/unit/chatbot-intent-service.test.ts` | 10 | All 12 intents, fenced JSON, SQL rejection, 6-turn history, EN/KM follow-ups, unlisted course/bootcamp retention |
 | `tests/unit/chatbot-response-service.test.ts` | 8 | Grounded answers, EN/KM prereq replies, `bad_response` fallback, structured price guard |
-| `tests/unit/chatbot-api-route.test.ts` | 16 | End-to-end `POST /api/chat` happy/error paths + full **TC-01..TC-12** matrix |
-| `tests/unit/chatbot-security.test.ts` | 20 | Headers, Upstash limiter, admin isolation, Tests A/B/C, BR-01..BR-10, prompt/SQL injection |
-| `tests/unit/chatbot-ui.test.ts` | 7 | SSR checks for all 6 UI components, XSS escaping, URL filtering, `ScrollToTopButton` offset |
+| `tests/unit/chatbot-api-route.test.ts` | 17 | End-to-end `POST /api/chat` happy/error paths + full **TC-01..TC-12** matrix + `WEBSITE_INFO` |
+| `tests/unit/chatbot-security.test.ts` | 21 | Headers, Upstash limiter, admin isolation, Tests A/B/C, BR-01..BR-10, prompt/SQL injection |
+| `tests/unit/chatbot-site-info.test.ts` | 5 | Verified static site profile, live `subscription_plans` & allowlisted `projects`, EN/KM source selection |
+| `tests/unit/chatbot-telemetry.test.ts` | 3 | Count-only token accumulator, zero-PII `[ChatMetrics]` JSON for success and error statuses |
+| `tests/unit/chatbot-eval.test.ts` | 2 | Golden 24-case dataset coverage & deterministic eval scoring/summary helpers |
+| `tests/unit/chatbot-ui.test.ts` | 8 | SSR checks for all UI components, XSS escaping, URL filtering, EN/KM follow-up chips, `ScrollToTopButton` offset |
 | `tests/unit/chatbot-frontend-integration.test.ts` | 7 | `buildChatPayload`, `sendChatRequest` (`200`/`400`/`429`/`500`/`502`/network/abort), bundle boundary |
 | `tests/unit/chatbot.test.ts` | 16 | Legacy PR `#117` compatibility regression suite |
 

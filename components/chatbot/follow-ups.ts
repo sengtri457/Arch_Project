@@ -27,7 +27,7 @@ export function getContextualFollowUps({
   lastUserMessage,
   pageCourse,
 }: ContextualFollowUpsInput): string[] {
-  const isKm = detectFollowUpLanguage(lastUserMessage?.trim() || answer)
+  const isKm = detectFollowUpLanguage(lastUserMessage?.trim() || answer) === "km"
   const courseSource = sources.find((s) => s.url.startsWith("/courses/"))
   const courseName = courseSource?.title ?? (pageCourse ? "this course" : undefined)
 

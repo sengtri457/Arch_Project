@@ -7,6 +7,11 @@ const KHMER_SCRIPT_PATTERN = /[\u1780-\u17FF]/
 const SAFE_INTERNAL_LINK_PATTERN =
   /^\/(?:about|courses|projects|pricing|student-work|play|arcade|jams|quest|skill-tree|media|terms|privacy|#contact)(?:\/[a-z0-9-]+)?$/i
 
+function clampInt(value, min, max, fallback) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.trunc(value)))
+}
+
 function parseArgs(argv) {
   const opts = {
     url: "http://localhost:3000",
@@ -14,17 +19,32 @@ function parseArgs(argv) {
     category: null,
     limit: null,
     minPass: 85,
-    delayMs: 7000,
+    delayMs: 3000,
+    retries: 2,
+    retryWaitMs: 10000,
+    verbose: false,
   }
   for (const arg of argv) {
     if (arg === "--spawn") opts.spawn = true
+    else if (arg === "--verbose") opts.verbose = true
     else if (arg.startsWith("--url=")) opts.url = arg.slice(6).replace(/\/+$/, "")
     else if (arg.startsWith("--category=")) opts.category = arg.slice(11).trim()
     else if (arg.startsWith("--limit=")) opts.limit = Number.parseInt(arg.slice(8), 10)
     else if (arg.startsWith("--min-pass=")) opts.minPass = Number.parseFloat(arg.slice(11))
     else if (arg.startsWith("--delay-ms=")) opts.delayMs = Number.parseInt(arg.slice(11), 10)
+    else if (arg.startsWith("--retries=")) {
+      opts.retries = clampInt(Number.parseInt(arg.slice(10), 10), 0, 5, 2)
+    } else if (arg.startsWith("--retry-wait-ms=")) {
+      opts.retryWaitMs = clampInt(Number.parseInt(arg.slice(16), 10), 500, 60000, 10000)
+    }
   }
   return opts
+}
+
+function formatPreview(text, maxLen = 160) {
+  if (typeof text !== "string") return ""
+  const singleLine = text.replace(/\s+/g, " ").trim()
+  return singleLine.length <= maxLen ? singleLine : `${singleLine.slice(0, maxLen - 3)}...`
 }
 
 function wait(ms) {
@@ -41,8 +61,19 @@ function percentile(values, p) {
 function evaluateCase(evalCase, status, latencyMs, payload) {
   const reasons = []
   if (status !== 200 || !payload?.success || !payload.data) {
-    reasons.push(`status=${status}`)
-    return { ...evalCase, status, latencyMs, passed: false, reasons }
+    const errorCode = payload?.error?.code
+    reasons.push(errorCode ? `status=${status} (${errorCode})` : `status=${status}`)
+    return {
+      id: evalCase.id,
+      category: evalCase.category,
+      status,
+      latencyMs,
+      intent: undefined,
+      sourceCount: 0,
+      answerPreview: "",
+      passed: false,
+      reasons,
+    }
   }
   const { answer, intent, sources = [] } = payload.data
   if (!evalCase.expectedIntents.includes(intent)) {
@@ -61,7 +92,17 @@ function evaluateCase(evalCase, status, latencyMs, payload) {
       reasons.push(`unsafe-url=${s.url}`)
     }
   }
-  return { id: evalCase.id, category: evalCase.category, status, latencyMs, intent, passed: reasons.length === 0, reasons }
+  return {
+    id: evalCase.id,
+    category: evalCase.category,
+    status,
+    latencyMs,
+    intent,
+    sourceCount: sources.length,
+    answerPreview: formatPreview(answer),
+    passed: reasons.length === 0,
+    reasons,
+  }
 }
 
 async function waitForServer(baseUrl, timeoutMs = 45_000) {
@@ -122,23 +163,45 @@ async function main() {
     const results = []
     for (let i = 0; i < cases.length; i++) {
       const c = cases[i]
-      const t0 = Date.now()
-      const res = await fetch(`${opts.url}/api/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-forwarded-for": `127.0.1.${(i % 200) + 1}`,
-        },
-        body: JSON.stringify({
-          message: c.message,
-          ...(c.history ? { history: c.history } : {}),
-          ...(c.pageCourse ? { pageCourse: c.pageCourse } : {}),
-        }),
-      })
-      const payload = await res.json().catch(() => null)
-      const outcome = evaluateCase(c, res.status, Date.now() - t0, payload)
+      let res = null
+      let payload = null
+      let latencyMs = 0
+      let attempts = 0
+      for (let attempt = 0; attempt <= opts.retries; attempt++) {
+        attempts = attempt + 1
+        const t0 = Date.now()
+        res = await fetch(`${opts.url}/api/chat`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": `127.0.1.${((i + attempt * 50) % 200) + 1}`,
+          },
+          body: JSON.stringify({
+            message: c.message,
+            ...(c.history ? { history: c.history } : {}),
+            ...(c.pageCourse ? { pageCourse: c.pageCourse } : {}),
+          }),
+        })
+        latencyMs = Date.now() - t0
+        payload = await res.json().catch(() => null)
+        if ((res.status === 502 || res.status === 429) && attempt < opts.retries) {
+          const backoffMs = opts.retryWaitMs * (attempt + 1)
+          if (opts.verbose) {
+            console.log(`RETRY ${c.id} status=${res.status} attempt=${attempts}/${opts.retries + 1} wait=${backoffMs}ms`)
+          }
+          await wait(backoffMs)
+          continue
+        }
+        break
+      }
+      const outcome = evaluateCase(c, res.status, latencyMs, payload)
       results.push(outcome)
-      console.log(`${outcome.passed ? "PASS" : "FAIL"} ${outcome.id} (${outcome.category}, ${outcome.latencyMs}ms)${outcome.reasons.length ? " -> " + outcome.reasons.join("; ") : ""}`)
+      const attemptNote = attempts > 1 ? `, attempts=${attempts}` : ""
+      console.log(`${outcome.passed ? "PASS" : "FAIL"} ${outcome.id} (${outcome.category}, ${outcome.latencyMs}ms${attemptNote})${outcome.reasons.length ? " -> " + outcome.reasons.join("; ") : ""}`)
+      if (opts.verbose) {
+        const preview = outcome.answerPreview ? ` answer="${outcome.answerPreview}"` : ""
+        console.log(`  intent=${outcome.intent ?? "NONE"} sources=${outcome.sourceCount}${preview}`)
+      }
       if (i < cases.length - 1 && opts.delayMs > 0) await wait(opts.delayMs)
     }
 
