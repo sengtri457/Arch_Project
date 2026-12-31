@@ -1,78 +1,284 @@
-import { createClient } from "@supabase/supabase-js"
-import type { PublicChapter, PublicCourse } from "@/lib/chatbot/types"
+import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { ChatbotDatabaseError } from "@/lib/chatbot/errors"
+import {
+  COURSE_DIFFICULTIES,
+  type CourseDifficulty,
+  type CourseLookupResult,
+  type PublicChapter,
+  type PublicCourse,
+  type PublicCourseSummary,
+} from "@/lib/chatbot/types"
 
-const BASE_COLUMNS =
-  "course_id, title, slug, description, price, difficulty, duration, category, software_used, instructor, lessons, features"
-const QUERY_TIMEOUT_MS = 8000
+export const PUBLIC_COURSE_BASE_COLUMNS =
+  "course_id, slug, title, description, category, difficulty, duration, price, features, instructor, software_used, lessons, students"
+export const PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE = `${PUBLIC_COURSE_BASE_COLUMNS}, prerequisite_course_id`
+export const MAX_PUBLISHED_COURSES = 100
+export const MAX_SEARCH_RESULTS = 10
+export const MAX_SEARCH_TERM_LENGTH = 100
 
-export class CourseDataError extends Error {
-  name = "CourseDataError"
-}
+const QUERY_TIMEOUT_MS = 8_000
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SLUG_PATTERN = /^[a-z0-9-]+$/i
+const DIFFICULTY_SET = new Set<string>(COURSE_DIFFICULTIES)
 
-/**
- * A visitor's access level, even for a signed-in admin, so unpublished courses and
- * private data cannot leak. lib/supabase/db.ts is not used on purpose: it answers with
- * mock courses when the database is down, and the chatbot must never quote those.
- */
-function publicClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: (input, init) =>
-        fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) }),
-    },
-  })
-}
+type RawCourseRow = Record<string, unknown>
 
-function toCourse(row: any): PublicCourse {
-  const price = row.price === null || row.price === undefined ? NaN : Number(row.price)
-  return {
-    id: row.course_id,
-    title: row.title,
-    slug: row.slug ?? null,
-    description: row.description || null,
-    price: Number.isFinite(price) ? price : null,
-    level: row.difficulty || null,
-    duration: row.duration || null,
-    category: row.category || null,
-    software: row.software_used || null,
-    instructor: row.instructor || null,
-    lessonCount: row.lessons || null,
-    features: Array.isArray(row.features) ? row.features.filter((f: unknown) => typeof f === "string") : [],
-    prerequisiteId: row.prerequisite_course_id ?? null,
+export class CourseDataError extends ChatbotDatabaseError {
+  constructor(message: string) {
+    super(message)
+    this.name = "CourseDataError"
   }
 }
 
-/** Reads the published courses. Never cached, so an admin edit shows in the next answer. */
-export async function getPublishedCourses(): Promise<PublicCourse[]> {
-  const read = (columns: string) =>
-    publicClient().from("courses").select(columns).eq("is_published", true).order("title").limit(100)
+/**
+ * Creates a stateless anon-level Supabase client (no cookies, no elevated key, no caching).
+ * Ensures unpublished courses and private data cannot leak even for a signed-in admin.
+ */
+export function createPublicSupabaseClient(): SupabaseClient {
+  try {
+    return createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: {
+          fetch: (input, init) =>
+            fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) }),
+        },
+      }
+    )
+  } catch (err) {
+    throw new CourseDataError(
+      err instanceof Error ? err.message : "Failed to initialize public Supabase client"
+    )
+  }
+}
 
-  let { data, error } = await read(`${BASE_COLUMNS}, prerequisite_course_id`)
+function asTrimmedStringOrNull(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function parseDifficulty(value: unknown): CourseDifficulty | null {
+  if (typeof value !== "string") return null
+  const normalized = value.trim().toLowerCase()
+  return DIFFICULTY_SET.has(normalized) ? (normalized as CourseDifficulty) : null
+}
+
+function parseFiniteNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null
+  const numeric = typeof value === "number" ? value : Number(value)
+  return Number.isFinite(numeric) ? numeric : null
+}
+
+function parseNonNegativeInt(value: unknown): number | null {
+  const numeric = parseFiniteNumber(value)
+  if (numeric === null || numeric < 0) return null
+  return Math.trunc(numeric)
+}
+
+function parseStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === "string")
+}
+
+function isMissingPrerequisiteColumnError(error: { code?: string; message?: string }): boolean {
+  return error.code === "42703" || Boolean(error.message?.includes("prerequisite_course_id"))
+}
+
+/**
+ * Strictly maps a raw DB row onto the allowlisted public DTO so restricted video,
+ * asset, billing, and private/admin columns can never leak downstream.
+ */
+function toPublicCourseSummary(row: RawCourseRow): PublicCourseSummary {
+  const courseId = asTrimmedStringOrNull(row.course_id) ?? ""
+  const title = asTrimmedStringOrNull(row.title) ?? ""
+  const slug = asTrimmedStringOrNull(row.slug) ?? courseId
+
+  return {
+    course_id: courseId,
+    slug,
+    title,
+    description: asTrimmedStringOrNull(row.description),
+    category: asTrimmedStringOrNull(row.category),
+    difficulty: parseDifficulty(row.difficulty),
+    duration: asTrimmedStringOrNull(row.duration),
+    price: parseFiniteNumber(row.price),
+    features: parseStringList(row.features),
+    instructor: asTrimmedStringOrNull(row.instructor),
+    software_used: asTrimmedStringOrNull(row.software_used),
+    lessons: parseNonNegativeInt(row.lessons),
+    students: parseNonNegativeInt(row.students),
+    prerequisite_course_id: asTrimmedStringOrNull(row.prerequisite_course_id),
+  }
+}
+
+function toPublicCourse(summary: PublicCourseSummary): PublicCourse {
+  return {
+    id: summary.course_id,
+    title: summary.title,
+    slug: summary.slug || null,
+    description: summary.description,
+    price: summary.price,
+    level: summary.difficulty,
+    duration: summary.duration,
+    category: summary.category,
+    software: summary.software_used,
+    instructor: summary.instructor,
+    lessonCount: summary.lessons,
+    features: summary.features,
+    prerequisiteId: summary.prerequisite_course_id,
+  }
+}
+
+function isPublishedRow(row: RawCourseRow): boolean {
+  return row.is_published !== false
+}
+
+/**
+ * Strips control characters and PostgREST filter/SQL delimiters while keeping
+ * Unicode letters/marks/numbers (including Khmer), hyphens, dots, plus, and hash.
+ */
+export function sanitizeSearchTerm(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/[,();'"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_SEARCH_TERM_LENGTH)
+}
+
+/** Escapes PostgreSQL LIKE/ILIKE wildcards (`\`, `%`, `_`). */
+export function escapeLikePattern(raw: string): string {
+  return raw.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")
+}
+
+/** Reads all published courses directly from Supabase. Never cached and never falls back to mocks. */
+export async function listPublishedCourses(
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<PublicCourseSummary[]> {
+  const read = (columns: string) =>
+    client
+      .from("courses")
+      .select(columns)
+      .eq("is_published", true)
+      .order("title")
+      .limit(MAX_PUBLISHED_COURSES)
+
+  let { data, error } = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
   // The prerequisite column arrives with the gamification v1 migration.
-  if (error?.code === "42703") ({ data, error } = await read(BASE_COLUMNS))
-  if (error) throw new CourseDataError(error.message)
-  return (data ?? []).map(toCourse)
+  if (error && isMissingPrerequisiteColumnError(error)) {
+    ;({ data, error } = await read(PUBLIC_COURSE_BASE_COLUMNS))
+  }
+  if (error) {
+    throw new CourseDataError(error.message || "Failed to list published courses")
+  }
+  if (!Array.isArray(data)) return []
+
+  return (data as unknown as RawCourseRow[]).filter(isPublishedRow).map(toPublicCourseSummary)
+}
+
+/** Legacy PR #117 wrapper preserving `PublicCourse[]` shape for active callers. */
+export async function getPublishedCourses(
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<PublicCourse[]> {
+  const summaries = await listPublishedCourses(client)
+  return summaries.map(toPublicCourse)
+}
+
+/** Looks up a single published course by exact UUID `course_id` or exact `slug`. */
+export async function findPublishedCourseByIdOrSlug(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<PublicCourseSummary | null> {
+  const trimmed = identifier.trim()
+  if (!trimmed) return null
+
+  const isUuid = UUID_PATTERN.test(trimmed)
+  const isSlug = !isUuid && SLUG_PATTERN.test(trimmed)
+  if (!isUuid && !isSlug) return null
+
+  const column = isUuid ? "course_id" : "slug"
+  const value = isUuid ? trimmed : trimmed.toLowerCase()
+
+  const read = (columns: string) =>
+    client
+      .from("courses")
+      .select(columns)
+      .eq(column, value)
+      .eq("is_published", true)
+      .maybeSingle()
+
+  let { data, error } = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
+  if (error && isMissingPrerequisiteColumnError(error)) {
+    ;({ data, error } = await read(PUBLIC_COURSE_BASE_COLUMNS))
+  }
+  if (error) {
+    throw new CourseDataError(error.message || "Failed to find published course")
+  }
+  if (!data || typeof data !== "object") return null
+
+  const row = data as unknown as RawCourseRow
+  if (!isPublishedRow(row)) return null
+  return toPublicCourseSummary(row)
+}
+
+/** Searches published course titles using sanitized, wildcard-escaped `ilike`. */
+export async function searchPublishedCourses(
+  rawQuery: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<PublicCourseSummary[]> {
+  const sanitized = sanitizeSearchTerm(rawQuery)
+  if (!sanitized) return []
+
+  const pattern = `%${escapeLikePattern(sanitized)}%`
+  const read = (columns: string) =>
+    client
+      .from("courses")
+      .select(columns)
+      .eq("is_published", true)
+      .ilike("title", pattern)
+      .order("title")
+      .limit(MAX_SEARCH_RESULTS)
+
+  let { data, error } = await read(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
+  if (error && isMissingPrerequisiteColumnError(error)) {
+    ;({ data, error } = await read(PUBLIC_COURSE_BASE_COLUMNS))
+  }
+  if (error) {
+    throw new CourseDataError(error.message || "Failed to search published courses")
+  }
+  if (!Array.isArray(data)) return []
+
+  return (data as unknown as RawCourseRow[]).filter(isPublishedRow).map(toPublicCourseSummary)
 }
 
 /** Published chapters and lesson titles, or null when they cannot be read. */
 export async function getCourseChapters(course: PublicCourse): Promise<PublicChapter[] | null> {
-  const { data, error } = await publicClient().rpc("get_course_modules", { p_slug: course.slug ?? course.id })
+  const { data, error } = await createPublicSupabaseClient().rpc("get_course_modules", {
+    p_slug: course.slug ?? course.id,
+  })
   if (error) {
     console.warn("[Chat] Chapters not loaded:", error.message)
     return null
   }
   // The function also returns video ids. Only titles and descriptions go further.
-  return (data ?? []).map((m: any) => ({
-    title: m.module_title,
-    description: m.module_description || null,
-    lessons: (m.lessons ?? []).map((l: any) => l.title).filter(Boolean),
+  return ((data ?? []) as Array<Record<string, unknown>>).map((m) => ({
+    title: typeof m.module_title === "string" ? m.module_title : "",
+    description: typeof m.module_description === "string" && m.module_description ? m.module_description : null,
+    lessons: Array.isArray(m.lessons)
+      ? m.lessons
+          .map((l) => (l && typeof l === "object" ? (l as Record<string, unknown>).title : null))
+          .filter((title): title is string => typeof title === "string" && title.length > 0)
+      : [],
   }))
 }
 
 const GENERIC_WORDS = new Set([
   "a", "an", "the", "course", "courses", "class", "classes", "masterclass", "training",
-  "tutorial", "lesson", "lessons", "program", "adobe", "for", "in", "of", "and", "with", "វគ្គ", "វគ្គសិក្សា",
+  "tutorial", "lesson", "lessons", "program", "adobe", "for", "in", "of", "and", "with",
+  "វគ្គ", "វគ្គសិក្សា", "រៀន",
 ])
 
 function words(text: string): string[] {
@@ -84,30 +290,106 @@ function words(text: string): string[] {
 
 const compact = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "")
 
-/** Finds the courses a name can mean: none, one, or several when the name is not clear. */
-export function matchCourses(name: string, courses: PublicCourse[]): PublicCourse[] {
-  const exact = courses.filter((c) => compact(c.title) === compact(name) || c.slug === name.toLowerCase())
+interface MatchableCourse {
+  id: string
+  slug: string | null
+  title: string
+  software: string | null
+}
+
+function matchGeneric<T>(name: string, courses: T[], project: (item: T) => MatchableCourse): T[] {
+  const cleaned = sanitizeSearchTerm(name)
+  if (!cleaned) return []
+
+  const lower = cleaned.toLowerCase()
+  const compactQuery = compact(cleaned)
+
+  const exact = courses.filter((item) => {
+    const c = project(item)
+    return (
+      c.id.toLowerCase() === lower ||
+      (c.slug !== null && c.slug.toLowerCase() === lower) ||
+      compact(c.title) === compactQuery
+    )
+  })
   if (exact.length > 0) return exact
 
-  const wanted = words(name)
+  const wanted = words(cleaned)
   if (wanted.length === 0) return []
 
-  const byTitle = courses.filter((c) => {
-    const title = new Set(words(c.title))
-    return wanted.every((w) => title.has(w))
+  const byTitle = courses.filter((item) => {
+    const titleWords = new Set(words(project(item).title))
+    return wanted.every((w) => titleWords.has(w))
   })
   if (byTitle.length > 0) return byTitle
 
-  const byAny = courses.filter((c) => {
-    const all = new Set(words(`${c.title} ${c.software ?? ""}`))
-    return wanted.every((w) => all.has(w))
+  const byAny = courses.filter((item) => {
+    const c = project(item)
+    const allWords = new Set(words(`${c.title} ${c.software ?? ""}`))
+    return wanted.every((w) => allWords.has(w))
   })
   if (byAny.length > 0) return byAny
 
   // "Photo shop" and "In Design" are the same words with a space.
-  // "in" is a dropped word, so the name is also tried with only the word "course" removed.
-  const joined = [wanted.join(""), compact(name.replace(/\b(courses?|masterclass|class)\b/gi, ""))]
-  return courses.filter((c) => [c.title, c.software ?? ""].some((text) => joined.includes(words(text).join(""))))
+  // "in" is a dropped word, so the name is also tried with only generic course words removed.
+  const joined = [wanted.join(""), compact(cleaned.replace(/\b(courses?|masterclass|class)\b/gi, ""))]
+  return courses.filter((item) => {
+    const c = project(item)
+    return [c.title, c.software ?? ""].some((text) => joined.includes(words(text).join("")))
+  })
+}
+
+/** Deterministic matching over allowlisted `PublicCourseSummary` records. */
+export function matchPublishedCourses(
+  name: string,
+  courses: PublicCourseSummary[]
+): PublicCourseSummary[] {
+  return matchGeneric(name, courses, (c) => ({
+    id: c.course_id,
+    slug: c.slug,
+    title: c.title,
+    software: c.software_used,
+  }))
+}
+
+/** Classifies a lookup into `matched`, `ambiguous`, or `not_found`. */
+export function resolvePublishedCourse(
+  rawQuery: string,
+  courses: PublicCourseSummary[]
+): CourseLookupResult<PublicCourseSummary> {
+  const query = sanitizeSearchTerm(rawQuery)
+  if (!query) return { status: "not_found", query: "" }
+
+  const matches = matchPublishedCourses(query, courses)
+  if (matches.length === 1) {
+    return { status: "matched", query, course: matches[0] }
+  }
+  if (matches.length > 1) {
+    return { status: "ambiguous", query, candidates: matches }
+  }
+  return { status: "not_found", query }
+}
+
+/** Fetches the live published catalog and resolves a single query deterministically. */
+export async function lookupPublishedCourse(
+  rawQuery: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<CourseLookupResult<PublicCourseSummary>> {
+  const query = sanitizeSearchTerm(rawQuery)
+  if (!query) return { status: "not_found", query: "" }
+
+  const courses = await listPublishedCourses(client)
+  return resolvePublishedCourse(query, courses)
+}
+
+/** Finds the courses a name can mean: none, one, or several when the name is not clear. */
+export function matchCourses(name: string, courses: PublicCourse[]): PublicCourse[] {
+  return matchGeneric(name, courses, (c) => ({
+    id: c.id,
+    slug: c.slug,
+    title: c.title,
+    software: c.software,
+  }))
 }
 
 export interface CourseSelection {
