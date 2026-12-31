@@ -143,7 +143,7 @@ Response (`200 OK`):
 {
   "success": true,
   "data": {
-    "answer": "I can only help with questions about Archtipsbox courses, such as prices, duration and lessons. Which course would you like to know about?",
+    "answer": "I can only help with questions about Archtipsbox courses and website info, such as prices, lessons, contact details, and plans. What would you like to know?",
     "intent": "UNKNOWN",
     "sources": []
   }

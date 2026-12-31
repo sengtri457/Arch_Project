@@ -70,10 +70,19 @@ function loadProviderConfig() {
 
 async function callOnce(
   messages: AiMessage[],
-  options: AiOptions
+  options: AiOptions,
+  attempt = 0
 ): Promise<AiCompletionResult> {
   assertServerRuntime()
   const config = loadProviderConfig()
+
+  if (attempt === 0 && options.onAttempt) {
+    try {
+      options.onAttempt()
+    } catch {
+      // Telemetry failures must never break user-facing responses.
+    }
+  }
 
   const maxTokens = clampInt(options.maxTokens ?? DEFAULT_MAX_TOKENS, 1, HARD_MAX_TOKENS)
   const temperature = clampNumber(options.temperature ?? DEFAULT_TEMPERATURE, 0, 1)
@@ -168,7 +177,7 @@ export async function createDeepSeekCompletion(
   let lastError: unknown
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await callOnce(messages, options)
+      return await callOnce(messages, options, attempt)
     } catch (err) {
       lastError = err
       if (attempt >= maxRetries || !canRetry(err)) throw err

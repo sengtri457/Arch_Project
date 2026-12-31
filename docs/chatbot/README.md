@@ -7,10 +7,10 @@ The **ArchTipsBox Course Information Chatbot** is a grounded, bilingual (**Engli
 | Document | Contents |
 |---|---|
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Shipped module map, request flow diagram, direct DB retrieval rationale, UI mounting & layout coordination |
-| [API.md](./API.md) | `POST /api/chat` contract, headers, 11 intents, error codes, and ArchTipsBox request/response examples |
+| [API.md](./API.md) | `POST /api/chat` contract, headers, 12 intents, error codes, and ArchTipsBox request/response examples |
 | [DATABASE.md](./DATABASE.md) | Stateless anon Supabase access, column allowlists, RPC caveats, forbidden tables, zero-migration confirmation |
 | [SECURITY.md](./SECURITY.md) | Secret handling, prompt/SQL injection defenses, serverless rate limiting, admin isolation, log sanitization |
-| [TESTING.md](./TESTING.md) | Running Vitest suites, full 14-file inventory, TC-01..TC-12 matrix, Dynamic Tests A/B/C, manual QA checklist |
+| [TESTING.md](./TESTING.md) | Running Vitest suites, full 17-file inventory, TC-01..TC-12 matrix, Dynamic Tests A/B/C, live bilingual eval, manual QA checklist |
 | [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Delivered Issues `#64`–`#79` (PRs `#118`–`#132`), Vercel deployment checklist, roadmap & Definition of Done |
 | [ARCHITECTURE_AUDIT.md](./ARCHITECTURE_AUDIT.md) | Initial Issue `#64` repository audit reconciling the spec against the live schema |
 | [COURSE_CHATBOT_IMPLEMENTATION.md](./COURSE_CHATBOT_IMPLEMENTATION.md) | Original specification and business rules (BR-01..BR-10) |
@@ -46,11 +46,12 @@ The **ArchTipsBox Course Information Chatbot** is a grounded, bilingual (**Engli
    ```powershell
    pnpm vitest run tests/unit/chatbot*.test.ts
    ```
-   Or run the full repository test suite and checks:
+   Or run the full repository test suite, checks, and optional live bilingual eval:
    ```powershell
    pnpm typecheck
    pnpm lint
    pnpm test
+   pnpm eval:chat -- --spawn --delay-ms=2500
    ```
 
 ## Supported MVP Scope
@@ -58,6 +59,7 @@ The **ArchTipsBox Course Information Chatbot** is a grounded, bilingual (**Engli
 - **Languages:** English (`"en"`) and Khmer (`"km"`), detected automatically per request.
 - **Public Catalog Questions:** Listing courses, course details, exact USD pricing, duration, difficulty level, instructor, syllabus/lessons, published prerequisites, multi-course comparison (up to 4 courses), and multi-turn follow-ups (latest 6 turns).
 - **ArchTipsBox Website Info (`WEBSITE_INFO`):** Studio/founder info, services, contact details & business hours, social channels, live subscription plans (`public.subscription_plans`), published portfolio projects (`public.projects`), payment methods (Bakong KHQR, Gumroad), certificates, Play/Arcade/Jams, and Terms/Privacy summaries with safe internal links.
+- **Advisor & Quality:** Grounded `showcase_projects` and `learningPath` recommendations, client-side bilingual contextual follow-up chips, zero-PII `[ChatMetrics]` telemetry, and a 24-case EN/KM live evaluation harness (`pnpm eval:chat`).
 - **Safe Fallbacks:** Out-of-scope refusal, missing-course notification, ambiguous-match clarification, missing-prerequisite notice, and graceful `502`/`500` recovery without fabricated answers.
 
 ## Known MVP Limitations
