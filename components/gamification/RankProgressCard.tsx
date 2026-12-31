@@ -10,6 +10,10 @@ const EVENT_LABELS: Record<string, string> = {
   exercise_graded: "Lab verified & graded",
   quiz_passed: "Chapter quiz passed",
   course_completed: "Course completed",
+  hotkey_drill: "Shortcut drill passed",
+  jam_entered: "Render Jam entered",
+  jam_won: "Render Jam won",
+  portfolio_quest_completed: "Portfolio Quest completed",
 }
 
 function formatEventLabel(eventType: string): string {

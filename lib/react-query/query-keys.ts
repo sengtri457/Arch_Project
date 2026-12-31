@@ -74,6 +74,14 @@ export const queryKeys = {
     all: ["youtubeVideos"] as const,
     list: (filters?: { category?: string; search?: string }) => ["youtubeVideos", "list", filters] as const,
   },
+  play: {
+    arcade: (userId: string, software: string) => ["play", "arcade", userId, software] as const,
+    jams: ["play", "jams"] as const,
+    jam: (jamId: string, userId: string) => ["play", "jam", jamId, userId] as const,
+    badges: (userId: string) => ["play", "badges", userId] as const,
+    portfolio: (userId: string) => ["play", "portfolio", userId] as const,
+    skillTree: (userId: string, courseId?: string) => ["play", "skillTree", userId, courseId ?? "all"] as const,
+  },
   gamification: {
     summary: (userId: string) => ["gamification", "summary", userId] as const,
     progression: (userId: string, courseId: string) => ["gamification", "progression", userId, courseId] as const,

@@ -17,6 +17,7 @@ import {
   buildDailyAndStageQuests,
   buildLearningPathUnits,
 } from "@/lib/gamification/learning-path"
+import { LootVault } from "@/components/play/skill-tree"
 import type { CourseModule } from "@/lib/courses-data"
 import type { CourseShowcaseProject } from "@/lib/courses/showcase"
 import {
@@ -278,6 +279,7 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
             }}
             courseCompleted={Boolean(progression?.courseCompleted)}
           />
+          <LootVault courseId={course.course_id} />
         </div>
       </div>
 

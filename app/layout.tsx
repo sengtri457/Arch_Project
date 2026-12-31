@@ -2,7 +2,9 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Poppins } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { SiteTracker } from "@/components/tracking/site-tracker"
 import Script from "next/script"
+import { ChatWidget } from "@/components/chatbot/ChatWidget"
 import { ScrollToTopButton } from "@/components/scroll-to-top-button"
 import { ErrorHandler } from "@/components/error-handler"
 import { HydrationFix } from "@/components/hydration-fix"
@@ -156,7 +158,9 @@ export default function RootLayout({
 
             {children}
             <ScrollToTopButton />
+            <ChatWidget />
             <Analytics />
+            <SiteTracker />
           </ReactQueryProvider>
         </AuthProvider>
       </body>

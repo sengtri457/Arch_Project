@@ -13,6 +13,7 @@ import { motion } from "framer-motion"
 import { useEnrolledCourses, useDashboardProgress, useDashboardStats, useSubscription, useCertificates } from "@/lib/react-query/hooks/use-dashboard"
 import { useCoursePrerequisiteLocks, useGamificationSummary } from "@/lib/react-query/hooks/use-gamification"
 import { RankProgressCard } from "@/components/gamification/RankProgressCard"
+import { cardClass, PLAY_PAGES } from "@/components/play/play-config"
 
 export default function StudentDashboard() {
   const { user, profile, loading, signOut } = useAuth()
@@ -231,6 +232,15 @@ export default function StudentDashboard() {
             void refetchGamification()
           }}
         />
+
+        <nav aria-label="Play" className="my-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {PLAY_PAGES.map((page) => (
+            <Link key={page.href} href={page.href} className={`${cardClass} p-5 transition-colors hover:border-[#9ACD32]/60`}>
+              <span className="block font-bold text-white">{page.label}</span>
+              <span className="mt-1 block text-sm text-zinc-400">{page.text}</span>
+            </Link>
+          ))}
+        </nav>
 
         {/* Main Content Layout */}
         <div className={`grid grid-cols-1 ${certificates.length > 0 ? 'lg:grid-cols-3 gap-10' : 'lg:grid-cols-1'}`}>

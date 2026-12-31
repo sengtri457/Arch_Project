@@ -34,6 +34,7 @@ export function Navigation() {
     { href: "/courses", label: "Courses" },
     { href: "/projects", label: "Project" },
     { href: "/student-work", label: "Student Work" },
+    { href: "/play", label: "Play", wideOnly: true },
     { href: "/media", label: "Media" },
     { href: "/about", label: "About" },
     { href: "#contact", label: "Contact" },
@@ -91,7 +92,7 @@ export function Navigation() {
               <Link
                 key={link.href}
                 href={link.href}
-                className="text-white hover:text-primary transition-colors font-medium"
+                className={`text-white hover:text-primary transition-colors font-medium ${link.wideOnly ? "hidden xl:inline" : ""}`}
               >
                 {link.label}
               </Link>
