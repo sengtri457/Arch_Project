@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server"
 import { answerQuestion } from "@/lib/chatbot/chat-service"
-import { getChatbotRuntimeConfig } from "@/lib/chatbot/config"
 import { ChatbotRateLimitError, toChatErrorResult } from "@/lib/chatbot/errors"
+import { checkChatRateLimit } from "@/lib/chatbot/rate-limiter"
 import { detectChatLanguage } from "@/lib/chatbot/response-service"
 import type { ChatResponse } from "@/lib/chatbot/types"
-import { getClientIp, rateLimit } from "@/lib/rate-limit"
-import { parseChatRequestBody, validateRawRequestSize } from "@/lib/validations/chat-schema"
+import {
+  parseChatRequestBody,
+  validateContentType,
+  validateRawRequestSize,
+} from "@/lib/validations/chat-schema"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -13,14 +16,24 @@ export const maxDuration = 60
 function jsonResponse(body: ChatResponse, status = 200, extraHeaders?: HeadersInit) {
   const headers = new Headers(extraHeaders)
   headers.set("Cache-Control", "no-store")
+  headers.set("X-Content-Type-Options", "nosniff")
+  headers.set("Referrer-Policy", "no-referrer")
   return NextResponse.json<ChatResponse>(body, { status, headers })
 }
 
 export async function POST(request: Request) {
-  const { rateLimitMax, rateLimitWindowMs } = getChatbotRuntimeConfig()
-  const limit = rateLimit(`chat:${getClientIp(request)}`, rateLimitMax, rateLimitWindowMs)
+  const limit = await checkChatRateLimit(request)
   if (!limit.ok) {
     const mapped = toChatErrorResult(new ChatbotRateLimitError(limit.retryAfter))
+    return jsonResponse(mapped.body, mapped.status, {
+      ...mapped.headers,
+      "X-RateLimit-Limit": String(limit.limit),
+    })
+  }
+
+  const contentTypeCheck = validateContentType(request.headers.get("content-type"))
+  if (!contentTypeCheck.ok) {
+    const mapped = toChatErrorResult(contentTypeCheck.error)
     return jsonResponse(mapped.body, mapped.status, mapped.headers)
   }
 

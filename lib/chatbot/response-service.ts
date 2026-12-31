@@ -122,9 +122,18 @@ function findDurations(text: string): string[] {
 export function usesOnlyKnownValues(
   answer: string,
   context: string,
-  message: string
+  message: string,
+  courses?: ReadonlyArray<FactCourseLike>
 ): boolean {
-  const dbPrices = new Set(findPrices(context))
+  const hasStructuredCourses = Boolean(courses && courses.length > 0)
+  const dbPrices = hasStructuredCourses
+    ? new Set(
+        (courses ?? []).flatMap((course) => {
+          const formatted = formatPrice(course.price)
+          return formatted ? findPrices(formatted) : []
+        })
+      )
+    : new Set(findPrices(context))
   const userPrices = new Set(findPrices(message))
   const answerPrices = findPrices(answer)
 
@@ -137,8 +146,14 @@ export function usesOnlyKnownValues(
     return false
   }
 
+  const dbDurations = hasStructuredCourses
+    ? new Set(
+        (courses ?? []).flatMap((course) => (course.duration ? findDurations(course.duration) : []))
+      )
+    : new Set(findDurations(context))
+
   // The student may say "I have 2 months", and the answer may repeat it.
-  const durations = new Set([...findDurations(context), ...findDurations(message)])
+  const durations = new Set([...dbDurations, ...findDurations(message)])
   return findDurations(answer).every((d) => durations.has(d))
 }
 
@@ -195,7 +210,7 @@ export async function generateAnswer(
     return buildFactAnswer(request.message, courses)
   }
 
-  if (usesOnlyKnownValues(answer, context, request.message)) return answer
+  if (usesOnlyKnownValues(answer, context, request.message, courses)) return answer
   console.warn("[Chat] Replaced an answer that had a price or duration not in the database")
   return buildFactAnswer(request.message, courses)
 }
