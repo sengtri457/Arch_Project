@@ -195,4 +195,68 @@ describe("generateGroundedResponse", () => {
       ).rejects.toBe(err)
     }
   })
+
+  it("falls back to verified DB facts on truncated AI output (bad_response) in EN and KM", async () => {
+    const d5 = makeDetail()
+    const trustedContext = buildTrustedContext({ intent: "COURSE_PRICE", courses: [d5] })
+
+    mockAskDeepSeek.mockRejectedValueOnce(new AiError("bad_response", "truncated"))
+    const enResult = await generateGroundedResponse({
+      request: { message: "How much is D5?" },
+      trustedContext,
+      courses: [d5],
+    })
+    expect(enResult.answer).toContain("Here is the current course information:")
+    expect(enResult.answer).toContain("$49.99 USD")
+
+    mockAskDeepSeek.mockRejectedValueOnce(new AiError("bad_response", "empty"))
+    const kmResult = await generateGroundedResponse({
+      request: { message: "តើ D5 តម្លៃប៉ុន្មាន?" },
+      trustedContext,
+      courses: [d5],
+    })
+    expect(kmResult.answer).toMatch(/[\u1780-\u17FF]/)
+    expect(kmResult.answer).toContain("$49.99 USD")
+  })
+
+  it("validates structured course prices/durations strictly and handles notFound/ambiguous contexts", async () => {
+    const poisoned = makeDetail({
+      description: "Special promo $1 for 99 weeks",
+      price: 0,
+      duration: "5 weeks",
+    })
+    expect(
+      usesOnlyKnownValues("It costs $1.", JSON.stringify(poisoned), "How much?", [poisoned])
+    ).toBe(false)
+    expect(
+      usesOnlyKnownValues("It takes 99 weeks.", JSON.stringify(poisoned), "How long?", [poisoned])
+    ).toBe(false)
+    expect(
+      usesOnlyKnownValues("It is Free ($0.00 USD) and takes 5 weeks.", JSON.stringify(poisoned), "Price?", [poisoned])
+    ).toBe(true)
+
+    const enscape = makeDetail({
+      course_id: ENSCAPE_ID,
+      slug: "enscape-masterclass",
+      title: "Enscape Masterclass",
+      price: 59,
+      duration: "4 weeks",
+    })
+    const ctx = buildTrustedContext({
+      intent: "COURSE_COMPARE",
+      courses: [enscape],
+      notFound: ["React"],
+      ambiguous: [{ query: "D5", candidates: [poisoned] }],
+    })
+    mockAskDeepSeek.mockResolvedValueOnce("Enscape Masterclass is $59.00 USD. React was not found; clarify which D5 course.")
+    const res = await generateGroundedResponse({
+      request: { message: "Compare Enscape, React, and D5" },
+      trustedContext: ctx,
+      courses: [enscape],
+      notFound: ["React"],
+      ambiguousCount: 1,
+    })
+    expect(res.answer).toContain("React was not found")
+    expect(res.sources.map((s) => s.title)).toEqual(["Enscape Masterclass"])
+  })
 })

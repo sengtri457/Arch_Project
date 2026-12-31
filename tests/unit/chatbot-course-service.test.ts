@@ -6,11 +6,16 @@ import {
   CourseDataError,
   escapeLikePattern,
   findPublishedCourseByIdOrSlug,
+  getPublishedCourseDifficulty,
+  getPublishedCourseDuration,
+  getPublishedCourseInstructor,
+  getPublishedCoursePrice,
   listPublishedCourses,
   lookupPublishedCourse,
   PUBLIC_COURSE_BASE_COLUMNS,
   PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE,
   resolvePublishedCourse,
+  retrieveCoursesForComparison,
   sanitizeSearchTerm,
   searchPublishedCourses,
 } from "@/lib/chatbot/course-service"
@@ -111,6 +116,7 @@ function createMockSupabase(options: {
       }
       return builder
     },
+    rpc: async () => ({ data: [], error: null }),
   }
 
   return { client: client as unknown as SupabaseClient, calls }
@@ -375,5 +381,65 @@ describe("lookupPublishedCourse and resolvePublishedCourse", () => {
     ]) {
       expect(src).not.toContain(forbidden)
     }
+  })
+})
+
+describe("course-specific helpers and comparison batching", () => {
+  it("retrieves exact price, duration, difficulty, and instructor for published courses only", async () => {
+    const { client } = createMockSupabase({ rows: sampleRows })
+
+    const price = await getPublishedCoursePrice("d5-masterclass", client)
+    expect(price?.price).toBe(49.99)
+    expect(price?.currency).toBe("USD")
+    expect(price?.url).toBe("/courses/d5-masterclass")
+
+    const freePrice = await getPublishedCoursePrice("enscape-masterclass", client)
+    expect(freePrice?.price).toBe(0)
+
+    const duration = await getPublishedCourseDuration("d5-masterclass", client)
+    expect(duration?.duration).toBe("6 weeks")
+
+    const difficulty = await getPublishedCourseDifficulty("enscape-masterclass", client)
+    expect(difficulty?.difficulty).toBe("beginner")
+
+    const instructor = await getPublishedCourseInstructor("d5-masterclass", client)
+    expect(instructor?.instructor).toBe("Bun Sambath")
+
+    expect(await getPublishedCoursePrice("draft-course", client)).toBeNull()
+  })
+
+  it("batches comparisons preserving exact prices, separating ambiguous/notFound, and enforcing maxCourses cap", async () => {
+    const extraRows = [
+      ...sampleRows,
+      {
+        ...sampleRows[0],
+        course_id: "d5aa0000-0000-0000-0000-000000000002",
+        slug: "d5-animation",
+        title: "D5 Animation",
+        price: "39.50",
+      },
+      {
+        ...sampleRows[0],
+        course_id: "00000000-0000-0000-0000-000000000003",
+        slug: "photoshop-masterclass",
+        title: "Photoshop Masterclass",
+        software_used: "Adobe Photoshop",
+        price: "29.00",
+      },
+    ]
+    const { client } = createMockSupabase({ rows: extraRows })
+    const batch = await retrieveCoursesForComparison(
+      ["D5", "D5 Masterclass", "Enscape Masterclass", "Photoshop Masterclass", "React"],
+      client,
+      { maxCourses: 2, includeModules: false }
+    )
+
+    expect(batch.matched.map((c) => c.slug)).toEqual(["d5-masterclass", "enscape-masterclass"])
+    expect(batch.matched[0]?.price).toBe(49.99)
+    expect(batch.matched[1]?.price).toBe(0)
+    expect(batch.ambiguous.map((a) => a.query)).toEqual(["D5"])
+    expect(batch.notFound).toEqual(["React"])
+    expect(batch.capped).toBe(true)
+    expect(batch.maxCourses).toBe(2)
   })
 })

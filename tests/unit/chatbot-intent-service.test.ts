@@ -166,4 +166,35 @@ describe("analyzeQuestion", () => {
       await expect(analyzeQuestion({ message: "Hi" }, catalog)).rejects.toBe(err)
     }
   })
+
+  it("forwards a full 6-message conversation history for multi-turn follow-up resolution", async () => {
+    const history = [
+      { role: "user" as const, content: "Hi" },
+      { role: "assistant" as const, content: "Hello! How can I help?" },
+      { role: "user" as const, content: "Tell me about Enscape Masterclass" },
+      { role: "assistant" as const, content: "Enscape Masterclass covers real-time rendering." },
+      { role: "user" as const, content: "How much is it?" },
+      { role: "assistant" as const, content: "It costs $59.00 USD." },
+    ]
+    mockAskDeepSeekJson.mockResolvedValueOnce(
+      JSON.stringify({
+        intent: "COURSE_DURATION",
+        courseNames: ["Enscape Masterclass"],
+        requiresMultipleCourses: false,
+      })
+    )
+
+    const result = await analyzeQuestion({ message: "What about its duration?", history }, catalog)
+    expect(result).toEqual({
+      intent: "COURSE_DURATION",
+      courseNames: ["Enscape Masterclass"],
+      requiresMultipleCourses: false,
+    })
+    const sentMessages = mockAskDeepSeekJson.mock.calls[0][0] as Array<{
+      role: string
+      content: string
+    }>
+    expect(sentMessages.slice(1, 7)).toEqual(history)
+    expect(sentMessages[7]).toEqual({ role: "user", content: "What about its duration?" })
+  })
 })
