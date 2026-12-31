@@ -298,4 +298,61 @@ describe("contextual follow-up chips", () => {
     expect(msgHtml).toContain('aria-label="Suggested follow-up questions"')
     expect(msgHtml).toContain(enChips[0] ?? "")
   })
+
+  it("uses catalog-level discovery chips on multi-source not-found replies and supports pageCourse fallback", () => {
+    const catalogSources = [
+      { id: "1", title: "Architectural Graphic Masterclass : Photoshop + Illustrator", url: "/courses/autocadt" },
+      { id: "2", title: "D5 Masterclass", url: "/courses/d5-masterclass" },
+      { id: "3", title: "InDesign Masterclass", url: "/courses/indesign-masterclass" },
+    ]
+
+    const enNotFoundChips = getContextualFollowUps({
+      intent: "COURSE_DETAILS",
+      answer: 'I could not find "React" as a published course on Archtipsbox.',
+      sources: catalogSources,
+      lastUserMessage: "Tell me about React",
+    })
+    expect(enNotFoundChips).toEqual([
+      "Which course is best for beginners?",
+      "What learning path order should I follow?",
+      "What subscription plans do you offer?",
+    ])
+    expect(enNotFoundChips.join(" ")).not.toContain("Architectural Graphic Masterclass")
+
+    const enPriceNotFoundChips = getContextualFollowUps({
+      intent: "COURSE_PRICE",
+      answer: 'I could not find "Revit bootcamp" as a published course on Archtipsbox.',
+      sources: catalogSources,
+      lastUserMessage: "How much is Revit bootcamp?",
+    })
+    expect(enPriceNotFoundChips.join(" ")).not.toContain("Architectural Graphic Masterclass")
+    expect(enPriceNotFoundChips).toContain("What learning path order should I follow?")
+
+    const kmNotFoundChips = getContextualFollowUps({
+      intent: "COURSE_DETAILS",
+      answer: 'ខ្ញុំរកមិនឃើញវគ្គសិក្សា "Blender" ដែលបានផ្សាយផ្ទាល់នៅលើ Archtipsbox ទេ។',
+      sources: catalogSources,
+      lastUserMessage: "តើមានវគ្គ Blender ទេ?",
+    })
+    expect(kmNotFoundChips.every((c) => /[\u1780-\u17FF]/.test(c))).toBe(true)
+    expect(kmNotFoundChips.join(" ")).not.toContain("Architectural Graphic Masterclass")
+
+    const enPageCourseChips = getContextualFollowUps({
+      intent: "COURSE_PRICE",
+      answer: "Checking price.",
+      sources: [],
+      lastUserMessage: "How much is this?",
+      pageCourse: "d5-masterclass",
+    })
+    expect(enPageCourseChips).toContain("What will I build in this course?")
+
+    const kmPageCourseChips = getContextualFollowUps({
+      intent: "COURSE_PRICE",
+      answer: "តម្លៃ។",
+      sources: [],
+      lastUserMessage: "តើវគ្គនេះតម្លៃប៉ុន្មាន?",
+      pageCourse: "d5-masterclass",
+    })
+    expect(kmPageCourseChips).toContain("តើវគ្គ វគ្គនេះ រៀនអ្វីខ្លះ?")
+  })
 })

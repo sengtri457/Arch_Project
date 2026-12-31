@@ -158,7 +158,14 @@ describe("generateGroundedResponse", () => {
     expect(mockAskDeepSeek).not.toHaveBeenCalled()
 
     expect(fixedReplies.whichCourse("Which?", [d5, enscape])).toContain("D5 Masterclass")
-    expect(fixedReplies.notFound("React?", ["React"], [d5])).toContain('could not find "React"')
+    const notFoundEn = fixedReplies.notFound("React?", ["React"], [d5])
+    expect(notFoundEn).toContain('could not find "React" as a published course on Archtipsbox')
+    expect(notFoundEn).toContain("archtipsbox@gmail.com")
+    expect(notFoundEn).toContain("@architectstipbox")
+    const notFoundKm = fixedReplies.notFound("តើមានវគ្គ Blender ទេ?", ["Blender"], [d5])
+    expect(notFoundKm).toContain("ដែលបានផ្សាយផ្ទាល់")
+    expect(notFoundKm).toContain("archtipsbox@gmail.com")
+    expect(notFoundKm).toContain("@architectstipbox")
   })
 
   it("replaces unsafe leaked output from prompt-injected DB descriptions with verified facts", async () => {

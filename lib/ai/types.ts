@@ -34,6 +34,8 @@ export interface AiOptions {
   maxRetries?: number
   /** Delay between retries in ms (default 500, clamped 0..5000). */
   retryDelayMs?: number
+  /** Lightweight attempt hook fired once per logical call right before outbound HTTP fetch. */
+  onAttempt?: () => void
   /** Lightweight token-count telemetry hook (counts & model only — never prompts/secrets). */
   onUsage?: (usage: AiUsageEvent) => void
 }

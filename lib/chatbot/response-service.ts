@@ -47,8 +47,8 @@ export const fixedReplies = {
   ) => {
     const list = names.map((n) => `"${n}"`).join(", ")
     return isKhmer(message)
-      ? `ខ្ញុំរកមិនឃើញវគ្គ ${list} នៅលើ Archtipsbox ទេ។ វគ្គដែលមាន៖\n${titleList(catalog)}`
-      : `I could not find ${list} on Archtipsbox. These courses are available:\n${titleList(catalog)}`
+      ? `ខ្ញុំរកមិនឃើញវគ្គសិក្សា ${list} ដែលបានផ្សាយផ្ទាល់នៅលើ Archtipsbox ទេ។ វគ្គដែលមាន៖\n${titleList(catalog)}\nសម្រាប់ការបណ្ដុះបណ្ដាលកម្មវិធីផ្សេងៗ ឬសំណួរបន្ថែម សូមទាក់ទង archtipsbox@gmail.com ឬ Telegram @architectstipbox។`
+      : `I could not find ${list} as a published course on Archtipsbox. These published courses are available:\n${titleList(catalog)}\nFor studio software training or custom inquiries, contact archtipsbox@gmail.com or Telegram @architectstipbox.`
   },
   noCourses: (message: string) =>
     isKhmer(message)

@@ -19,6 +19,7 @@ import {
   createUsageAccumulator,
   recordChatMetric,
   type ChatFallbackReason,
+  type ChatMetricStage,
 } from "@/lib/chatbot/telemetry"
 import type {
   ChatAnswer,
@@ -79,16 +80,18 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
   const { message } = request
   let fallbackReason: ChatFallbackReason = "none"
   let detectedIntent: ChatIntent = "UNKNOWN"
+  let stage: ChatMetricStage = "data"
 
   try {
     const catalog = await listPublishedCourses()
     const requestedSlug = request.pageCourse?.toLowerCase()
     const pageCourse = requestedSlug ? catalog.find((c) => c.slug.toLowerCase() === requestedSlug) : undefined
+    stage = "classify"
     const analysis = await analyzeQuestion(
       request,
       catalog,
       pageCourse,
-      { aiOptions: { onUsage: usage.onUsage } }
+      { aiOptions: { onAttempt: usage.onAttempt, onUsage: usage.onUsage } }
     )
     detectedIntent = analysis.intent
     const { intent, courseNames, requiresMultipleCourses } = analysis
@@ -102,6 +105,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
       recordChatMetric({
         intent,
         language,
+        stage: "complete",
         latencyMs: Date.now() - startedAt,
         status: 200,
         ...usage.snapshot(),
@@ -118,6 +122,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
     if (intent === "UNKNOWN") return reply(fixedReplies.outOfScope(message), [], "zero_ai")
 
     if (intent === "WEBSITE_INFO") {
+      stage = "data"
       const snapshot = await getPublicWebsiteInfo()
       const sources = selectWebsiteSources(message, snapshot.projects)
       const trustedContext = buildTrustedWebsiteContext({ snapshot, sources })
@@ -126,6 +131,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
         price: plan.price_usd,
         duration: plan.billing_interval === "monthly" ? "1 month" : plan.billing_interval,
       }))
+      stage = "answer"
       const response = await generateGroundedResponse({
         request,
         trustedContext,
@@ -135,7 +141,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
         onFallback: (reason) => {
           fallbackReason = reason
         },
-        aiOptions: { onUsage: usage.onUsage },
+        aiOptions: { onAttempt: usage.onAttempt, onUsage: usage.onUsage },
       })
       return reply(response.answer, trustedContext.sources)
     }
@@ -190,6 +196,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
     const targetSummaries = useCatalog ? catalog : matched
     const shouldLoadModules = CHAPTER_INTENTS.has(intent) && targetSummaries.length <= MAX_COURSES_WITH_CHAPTERS
 
+    stage = "data"
     const enrichedCourses = await Promise.all(
       targetSummaries.map((course) => enrichCourseSafely(course, catalog, shouldLoadModules))
     )
@@ -202,6 +209,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
       notFound,
       capped,
     })
+    stage = "answer"
     const response = await generateGroundedResponse({
       request,
       trustedContext,
@@ -211,7 +219,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
       onFallback: (reason) => {
         fallbackReason = reason
       },
-      aiOptions: { onUsage: usage.onUsage },
+      aiOptions: { onAttempt: usage.onAttempt, onUsage: usage.onUsage },
     })
 
     if (!useCatalog) {
@@ -233,6 +241,7 @@ export async function answerQuestion(request: ChatRequest): Promise<ChatAnswer> 
     recordChatMetric({
       intent: detectedIntent,
       language,
+      stage,
       latencyMs: Date.now() - startedAt,
       status: mapped.status,
       ...usage.snapshot(),

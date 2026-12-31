@@ -1,4 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { ChatMetricEvent } from "@/lib/chatbot/telemetry"
+
+const mockRecordChatMetric = vi.fn<(event: ChatMetricEvent) => void>()
+
+vi.mock("@/lib/chatbot/telemetry", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/chatbot/telemetry")>()
+  return {
+    ...actual,
+    recordChatMetric: (event: ChatMetricEvent, logger?: (line: string) => void) => {
+      mockRecordChatMetric(event)
+      actual.recordChatMetric(event, logger)
+    },
+  }
+})
+
 import { POST } from "@/app/api/chat/route"
 import { UNTRUSTED_DATA_END, UNTRUSTED_DATA_START } from "@/lib/chatbot/context-builder"
 import type { ChatResponse } from "@/lib/chatbot/types"
@@ -162,6 +177,7 @@ beforeEach(() => {
   mockDbError = null
   rpcCalls = []
   lastFilter = null
+  mockRecordChatMetric.mockReset()
   mockRpcHandler = async (name) => {
     if (name === "get_course_modules") {
       return {
@@ -829,5 +845,120 @@ describe("POST /api/chat functional test matrix (TC-01..TC-12)", () => {
         expect.arrayContaining(["/about", "/#contact"])
       )
     }
+  })
+
+  it("emits zero-PII [ChatMetrics] with accurate stage and attempted aiCalls across success and error paths", async () => {
+    const assertNoPii = (event: ChatMetricEvent) => {
+      for (const piiKey of ["message", "answer", "email", "cookie", "token", "apiKey"]) {
+        expect(event).not.toHaveProperty(piiKey)
+      }
+    }
+
+    // 1. Database error -> status 500, stage "data", aiCalls 0
+    mockRecordChatMetric.mockReset()
+    mockDbError = { message: "db outage" }
+    const dbFail = await sendChat({ message: "List courses" })
+    expect(dbFail.status).toBe(500)
+    expect(mockRecordChatMetric).toHaveBeenCalledTimes(1)
+    expect(mockRecordChatMetric.mock.calls[0]?.[0]).toMatchObject({
+      status: 500,
+      stage: "data",
+      intent: "UNKNOWN",
+      aiCalls: 0,
+      sourceCount: 0,
+    })
+    assertNoPii(mockRecordChatMetric.mock.calls[0]![0])
+    mockDbError = null
+
+    // 2. Missing API key -> status 502, stage "classify", aiCalls 0
+    mockRecordChatMetric.mockReset()
+    vi.stubEnv("DEEPSEEK_API_KEY", "")
+    const noKey = await sendChat({ message: "How much is D5 Masterclass?" })
+    expect(noKey.status).toBe(502)
+    expect(mockRecordChatMetric).toHaveBeenCalledTimes(1)
+    expect(mockRecordChatMetric.mock.calls[0]?.[0]).toMatchObject({
+      status: 502,
+      stage: "classify",
+      intent: "UNKNOWN",
+      aiCalls: 0,
+      sourceCount: 0,
+    })
+    assertNoPii(mockRecordChatMetric.mock.calls[0]![0])
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-deepseek-key")
+
+    // 3. Classifier HTTP 500 failure -> status 502, stage "classify", aiCalls 1
+    mockRecordChatMetric.mockReset()
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async () => new Response("upstream err", { status: 500 }))
+    const clsFail = await sendChat({ message: "How much is D5 Masterclass?" })
+    expect(clsFail.status).toBe(502)
+    expect(mockRecordChatMetric).toHaveBeenCalledTimes(1)
+    expect(mockRecordChatMetric.mock.calls[0]?.[0]).toMatchObject({
+      status: 502,
+      stage: "classify",
+      intent: "UNKNOWN",
+      aiCalls: 1,
+      sourceCount: 0,
+    })
+    assertNoPii(mockRecordChatMetric.mock.calls[0]![0])
+
+    // 4. Answer HTTP 500 failure after classifier succeeded with usage -> status 502, stage "answer", aiCalls 2
+    mockRecordChatMetric.mockReset()
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            model: "deepseek-flash",
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    intent: "COURSE_PRICE",
+                    courseNames: ["D5 Masterclass"],
+                    requiresMultipleCourses: false,
+                  }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 120, completion_tokens: 20, total_tokens: 140 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockImplementation(async () => new Response("answer err", { status: 500 }))
+    const ansFail = await sendChat({ message: "How much is D5 Masterclass?" })
+    expect(ansFail.status).toBe(502)
+    expect(mockRecordChatMetric).toHaveBeenCalledTimes(1)
+    expect(mockRecordChatMetric.mock.calls[0]?.[0]).toMatchObject({
+      status: 502,
+      stage: "answer",
+      intent: "COURSE_PRICE",
+      aiCalls: 2,
+      promptTokens: 120,
+      completionTokens: 20,
+      totalTokens: 140,
+      sourceCount: 0,
+    })
+    assertNoPii(mockRecordChatMetric.mock.calls[0]![0])
+
+    // 5. Normal 200 reply -> status 200, stage "complete", sourceCount 1
+    mockRecordChatMetric.mockReset()
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(classifierReply("COURSE_PRICE", ["D5 Masterclass"]))
+      .mockResolvedValueOnce(aiReply("D5 Masterclass costs $49.99 USD."))
+    const okRes = await sendChat({ message: "How much is D5 Masterclass?" })
+    expect(okRes.status).toBe(200)
+    expect(mockRecordChatMetric).toHaveBeenCalledTimes(1)
+    expect(mockRecordChatMetric.mock.calls[0]?.[0]).toMatchObject({
+      status: 200,
+      stage: "complete",
+      intent: "COURSE_PRICE",
+      aiCalls: 2,
+      sourceCount: 1,
+    })
+    assertNoPii(mockRecordChatMetric.mock.calls[0]![0])
   })
 })

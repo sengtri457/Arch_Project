@@ -8,9 +8,13 @@ export type ChatFallbackReason =
   | "unverified_value"
   | "zero_ai"
 
+export const CHAT_METRIC_STAGES = ["data", "classify", "answer", "complete"] as const
+export type ChatMetricStage = (typeof CHAT_METRIC_STAGES)[number]
+
 export interface ChatMetricEvent {
   intent: ChatIntent
   language: ChatLanguage
+  stage: ChatMetricStage
   latencyMs: number
   status: number
   promptTokens: number
@@ -29,6 +33,7 @@ export interface UsageSnapshot {
 }
 
 export interface UsageAccumulator {
+  onAttempt: () => void
   onUsage: (event: AiUsageEvent) => void
   snapshot: () => UsageSnapshot
 }
@@ -46,17 +51,26 @@ export function createUsageAccumulator(): UsageAccumulator {
   let promptTokens = 0
   let completionTokens = 0
   let totalTokens = 0
-  let aiCalls = 0
+  let usageCalls = 0
+  let attemptedCalls = 0
 
   return {
+    onAttempt() {
+      attemptedCalls += 1
+    },
     onUsage(event: AiUsageEvent) {
       promptTokens += safeNonNegativeInt(event.promptTokens)
       completionTokens += safeNonNegativeInt(event.completionTokens)
       totalTokens += safeNonNegativeInt(event.totalTokens)
-      aiCalls += 1
+      usageCalls += 1
     },
     snapshot() {
-      return { promptTokens, completionTokens, totalTokens, aiCalls }
+      return {
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        aiCalls: Math.max(usageCalls, attemptedCalls),
+      }
     },
   }
 }
@@ -72,6 +86,7 @@ export function recordChatMetric(
   const payload: ChatMetricEvent = {
     intent: event.intent,
     language: event.language,
+    stage: event.stage,
     latencyMs: safeNonNegativeInt(event.latencyMs),
     status: safeNonNegativeInt(event.status),
     promptTokens: safeNonNegativeInt(event.promptTokens),

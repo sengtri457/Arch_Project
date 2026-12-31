@@ -220,6 +220,8 @@ describe("analyzeQuestion", () => {
     const prompt = buildClassifierPrompt(catalog)
     expect(prompt).toContain("NOT in the catalog")
     expect(prompt).toContain("React Native bootcamp")
+    expect(prompt).toContain("Lumion course")
+    expect(prompt).not.toContain("Python")
     expect(prompt).toContain("do NOT return UNKNOWN")
 
     mockAskDeepSeekJson.mockResolvedValueOnce(

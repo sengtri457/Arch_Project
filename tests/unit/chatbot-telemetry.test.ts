@@ -2,16 +2,19 @@ import { describe, expect, it, vi } from "vitest"
 import { createUsageAccumulator, recordChatMetric } from "@/lib/chatbot/telemetry"
 
 describe("chatbot zero-PII telemetry", () => {
-  it("accumulates count-only token metrics across calls and clamps invalid numbers", () => {
+  it("accumulates count-only token metrics and attempted calls without double counting", () => {
     const acc = createUsageAccumulator()
+    acc.onAttempt()
     acc.onUsage({ model: "deepseek-flash", promptTokens: 120, completionTokens: 45, totalTokens: 165 })
+    acc.onAttempt()
     acc.onUsage({ model: "deepseek-flash", promptTokens: -5, completionTokens: Number.NaN, totalTokens: 80 })
+    acc.onAttempt() // Failed attempt with no usage response
 
     expect(acc.snapshot()).toEqual({
       promptTokens: 120,
       completionTokens: 45,
       totalTokens: 245,
-      aiCalls: 2,
+      aiCalls: 3,
     })
   })
 
@@ -21,6 +24,7 @@ describe("chatbot zero-PII telemetry", () => {
       {
         intent: "COURSE_PRICE",
         language: "km",
+        stage: "complete",
         latencyMs: 1420.6,
         status: 200,
         promptTokens: 300,
@@ -40,6 +44,7 @@ describe("chatbot zero-PII telemetry", () => {
     expect(parsed).toEqual({
       intent: "COURSE_PRICE",
       language: "km",
+      stage: "complete",
       latencyMs: 1421,
       status: 200,
       promptTokens: 300,
@@ -54,12 +59,13 @@ describe("chatbot zero-PII telemetry", () => {
     }
   })
 
-  it("records error statuses with zero PII keys", () => {
+  it("records error statuses and stage with zero PII keys", () => {
     const logger = vi.fn<(line: string) => void>()
     recordChatMetric(
       {
         intent: "COURSE_PRICE",
         language: "en",
+        stage: "answer",
         latencyMs: 850,
         status: 502,
         promptTokens: 210,
@@ -78,6 +84,7 @@ describe("chatbot zero-PII telemetry", () => {
     expect(parsed).toEqual({
       intent: "COURSE_PRICE",
       language: "en",
+      stage: "answer",
       latencyMs: 850,
       status: 502,
       promptTokens: 210,

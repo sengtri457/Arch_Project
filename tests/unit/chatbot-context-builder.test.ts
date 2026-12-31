@@ -407,4 +407,43 @@ describe("buildTrustedContext", () => {
     const courses = payload.courses as Array<Record<string, unknown>>
     expect(courses[0]?.showcaseProjects).toBeDefined()
   })
+
+  it("derives lessonCount from loaded modules when non-empty and falls back to courses.lessons otherwise", () => {
+    const withStaleCount = makeDetail({
+      lessons: 10,
+      modules: [
+        {
+          module_id: "m-1",
+          course_id: D5_ID,
+          order_index: 1,
+          title: "Module 1",
+          description: null,
+          lessons: [
+            { lesson_id: "l-1", order_index: 1, title: "L1", duration_minutes: 5, is_preview: true },
+            { lesson_id: "l-2", order_index: 2, title: "L2", duration_minutes: 6, is_preview: false },
+          ],
+        },
+        {
+          module_id: "m-2",
+          course_id: D5_ID,
+          order_index: 2,
+          title: "Module 2",
+          description: null,
+          lessons: [
+            { lesson_id: "l-3", order_index: 1, title: "L3", duration_minutes: 7, is_preview: false },
+          ],
+        },
+      ],
+    })
+    const comparePayload = extractJson(
+      buildTrustedContext({ intent: "COURSE_COMPARE", courses: [withStaleCount] }).contextText
+    )
+    expect((comparePayload.courses as Array<Record<string, unknown>>)[0]?.lessonCount).toBe(3)
+
+    const withoutModules = makeDetail({ lessons: 10, modules: [] })
+    const fallbackPayload = extractJson(
+      buildTrustedContext({ intent: "COURSE_COMPARE", courses: [withoutModules] }).contextText
+    )
+    expect((fallbackPayload.courses as Array<Record<string, unknown>>)[0]?.lessonCount).toBe(10)
+  })
 })

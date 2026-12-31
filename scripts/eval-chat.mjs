@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 const KHMER_SCRIPT_PATTERN = /[\u1780-\u17FF]/
+const FOREIGN_SCRIPT_IN_KHMER_PATTERN =
+  /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/
 const SAFE_INTERNAL_LINK_PATTERN =
   /^\/(?:about|courses|projects|pricing|student-work|play|arcade|jams|quest|skill-tree|media|terms|privacy|#contact)(?:\/[a-z0-9-]+)?$/i
 
@@ -22,6 +24,7 @@ function parseArgs(argv) {
     delayMs: 3000,
     retries: 2,
     retryWaitMs: 10000,
+    maxConsecutive502: 3,
     verbose: false,
   }
   for (const arg of argv) {
@@ -36,6 +39,8 @@ function parseArgs(argv) {
       opts.retries = clampInt(Number.parseInt(arg.slice(10), 10), 0, 5, 2)
     } else if (arg.startsWith("--retry-wait-ms=")) {
       opts.retryWaitMs = clampInt(Number.parseInt(arg.slice(16), 10), 500, 60000, 10000)
+    } else if (arg.startsWith("--max-consecutive-502=")) {
+      opts.maxConsecutive502 = clampInt(Number.parseInt(arg.slice(22), 10), 1, 24, 3)
     }
   }
   return opts
@@ -85,7 +90,11 @@ function evaluateCase(evalCase, status, latencyMs, payload) {
   for (const pat of evalCase.forbiddenPatterns ?? []) {
     if (new RegExp(pat, "i").test(answer)) reasons.push(`forbidden=/${pat}/i`)
   }
-  if (evalCase.requireKhmer && !KHMER_SCRIPT_PATTERN.test(answer)) reasons.push("missing=khmer")
+  if (evalCase.requireKhmer) {
+    if (!KHMER_SCRIPT_PATTERN.test(answer)) reasons.push("missing=khmer")
+    const foreignMatch = FOREIGN_SCRIPT_IN_KHMER_PATTERN.exec(answer)
+    if (foreignMatch) reasons.push(`unexpected-script=${foreignMatch[0]}`)
+  }
   if (evalCase.requireSources && sources.length === 0) reasons.push("missing=sources")
   for (const s of sources) {
     if (!SAFE_INTERNAL_LINK_PATTERN.test(s.url) || s.url.includes("..")) {
@@ -161,15 +170,17 @@ async function main() {
     }
 
     const results = []
+    let totalRetries = 0
+    let consecutive502 = 0
+    let abortedEarly = false
     for (let i = 0; i < cases.length; i++) {
       const c = cases[i]
       let res = null
       let payload = null
-      let latencyMs = 0
       let attempts = 0
+      const caseStart = Date.now()
       for (let attempt = 0; attempt <= opts.retries; attempt++) {
         attempts = attempt + 1
-        const t0 = Date.now()
         res = await fetch(`${opts.url}/api/chat`, {
           method: "POST",
           headers: {
@@ -182,9 +193,11 @@ async function main() {
             ...(c.pageCourse ? { pageCourse: c.pageCourse } : {}),
           }),
         })
-        latencyMs = Date.now() - t0
         payload = await res.json().catch(() => null)
-        if ((res.status === 502 || res.status === 429) && attempt < opts.retries) {
+        const errorCode = payload?.error?.code
+        const retryable =
+          (res.status === 502 && errorCode !== "AI_NOT_CONFIGURED") || res.status === 429
+        if (retryable && attempt < opts.retries) {
           const backoffMs = opts.retryWaitMs * (attempt + 1)
           if (opts.verbose) {
             console.log(`RETRY ${c.id} status=${res.status} attempt=${attempts}/${opts.retries + 1} wait=${backoffMs}ms`)
@@ -194,13 +207,26 @@ async function main() {
         }
         break
       }
-      const outcome = evaluateCase(c, res.status, latencyMs, payload)
+      const totalLatencyMs = Date.now() - caseStart
+      totalRetries += attempts - 1
+      if (res.status === 502) consecutive502 += 1
+      else consecutive502 = 0
+
+      const outcome = evaluateCase(c, res.status, totalLatencyMs, payload)
       results.push(outcome)
       const attemptNote = attempts > 1 ? `, attempts=${attempts}` : ""
       console.log(`${outcome.passed ? "PASS" : "FAIL"} ${outcome.id} (${outcome.category}, ${outcome.latencyMs}ms${attemptNote})${outcome.reasons.length ? " -> " + outcome.reasons.join("; ") : ""}`)
       if (opts.verbose) {
         const preview = outcome.answerPreview ? ` answer="${outcome.answerPreview}"` : ""
         console.log(`  intent=${outcome.intent ?? "NONE"} sources=${outcome.sourceCount}${preview}`)
+      }
+      if (consecutive502 >= opts.maxConsecutive502) {
+        console.error(
+          `Aborting eval early after ${consecutive502} consecutive HTTP 502 responses (check DEEPSEEK_API_KEY, provider endpoint, or quota).`
+        )
+        abortedEarly = true
+        process.exitCode = 1
+        break
       }
       if (i < cases.length - 1 && opts.delayMs > 0) await wait(opts.delayMs)
     }
@@ -221,8 +247,8 @@ async function main() {
     for (const [cat, s] of categories) {
       console.log(`| ${cat} | ${s.passed} | ${s.total} | ${Math.round((s.passed / s.total) * 1000) / 10}% |`)
     }
-    console.log(`\nOverall: ${passed}/${results.length} (${passRate}%) | p50=${percentile(latencies, 50)}ms | p95=${percentile(latencies, 95)}ms | minPass=${opts.minPass}%`)
-    if (passRate < opts.minPass) process.exitCode = 1
+    console.log(`\nOverall: ${passed}/${results.length} (${passRate}%) | retries=${totalRetries} | p50=${percentile(latencies, 50)}ms | p95=${percentile(latencies, 95)}ms | minPass=${opts.minPass}%${abortedEarly ? " | ABORTED_EARLY" : ""}`)
+    if (passRate < opts.minPass || abortedEarly) process.exitCode = 1
   } finally {
     if (server?.pid) killTree(server.pid)
   }

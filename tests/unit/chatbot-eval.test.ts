@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   CHAT_EVAL_CASES,
   evaluateChatCaseResponse,
+  findUnexpectedScriptInKhmer,
   summarizeEvalResults,
   type ChatEvalCategory,
 } from "@/lib/chatbot/eval-dataset"
@@ -80,5 +81,41 @@ describe("evaluateChatCaseResponse and summarizeEvalResults", () => {
       passed: 1,
       passRate: 50,
     })
+  })
+
+  it("flags Thai or Malayalam characters leaked into Khmer replies while allowing English course names", () => {
+    const kmCase = {
+      id: "t-km-script",
+      category: "khmer" as const,
+      language: "km" as const,
+      message: "តើ D5 តម្លៃប៉ុន្មាន?",
+      expectedIntents: ["COURSE_PRICE" as const],
+      requireKhmer: true,
+    }
+
+    expect(findUnexpectedScriptInKhmer("វគ្គ D5 Masterclass មានតម្លៃ $49.99 USD។")).toBeNull()
+    expect(findUnexpectedScriptInKhmer("រយៈពេលនេះគឺ 2 weeks")).toBeNull()
+    expect(findUnexpectedScriptInKhmer("រយៈពេលนี้គឺ 2 weeks")).toBe("น")
+    expect(findUnexpectedScriptInKhmer("ការ റെនឌឺ")).toBe("റ")
+
+    const clean = evaluateChatCaseResponse(kmCase, 200, 500, {
+      success: true,
+      data: { answer: "វគ្គ D5 Masterclass មានតម្លៃ $49.99 USD។", intent: "COURSE_PRICE", sources: [] },
+    })
+    expect(clean.passed).toBe(true)
+
+    const thaiLeak = evaluateChatCaseResponse(kmCase, 200, 500, {
+      success: true,
+      data: { answer: "វគ្គសិក្សានี้មានតម្លៃ $49.99 USD។", intent: "COURSE_PRICE", sources: [] },
+    })
+    expect(thaiLeak.passed).toBe(false)
+    expect(thaiLeak.reasons.some((r) => r.includes("Unexpected non-Khmer script"))).toBe(true)
+
+    const malayalamLeak = evaluateChatCaseResponse(kmCase, 200, 500, {
+      success: true,
+      data: { answer: "ការ റെនឌឺ D5 Masterclass។", intent: "COURSE_PRICE", sources: [] },
+    })
+    expect(malayalamLeak.passed).toBe(false)
+    expect(malayalamLeak.reasons.some((r) => r.includes("Unexpected non-Khmer script"))).toBe(true)
   })
 })

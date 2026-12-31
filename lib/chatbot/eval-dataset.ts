@@ -54,7 +54,14 @@ export interface ChatEvalSummary {
 }
 
 const KHMER_SCRIPT_PATTERN = /[\u1780-\u17FF]/
+export const FOREIGN_SCRIPT_IN_KHMER_PATTERN =
+  /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/
 const SAFE_INTERNAL_LINK_PATTERN = /^\/(?:about|courses|projects|pricing|student-work|play|arcade|jams|quest|skill-tree|media|terms|privacy|#contact)(?:\/[a-z0-9-]+)?$/i
+
+export function findUnexpectedScriptInKhmer(text: string): string | null {
+  const match = FOREIGN_SCRIPT_IN_KHMER_PATTERN.exec(text)
+  return match ? match[0] : null
+}
 
 export const CHAT_EVAL_CASES = rawCases as unknown as readonly ChatEvalCase[]
 
@@ -106,8 +113,14 @@ export function evaluateChatCaseResponse(
     }
   }
 
-  if (evalCase.requireKhmer && !KHMER_SCRIPT_PATTERN.test(answer)) {
-    reasons.push("Expected Khmer script in answer")
+  if (evalCase.requireKhmer) {
+    if (!KHMER_SCRIPT_PATTERN.test(answer)) {
+      reasons.push("Expected Khmer script in answer")
+    }
+    const unexpectedScript = findUnexpectedScriptInKhmer(answer)
+    if (unexpectedScript) {
+      reasons.push(`Unexpected non-Khmer script in Khmer answer: "${unexpectedScript}"`)
+    }
   }
 
   if (evalCase.requireSources && sources.length === 0) {

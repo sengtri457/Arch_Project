@@ -170,7 +170,8 @@ function projectCourseForIntent(
   const category = sanitizeUntrustedText(course.category, 80)
   const software = sanitizeUntrustedText(course.software_used, 120)
   const instructor = sanitizeUntrustedText(course.instructor, 120)
-  const lessonCount = course.lessons
+  const loadedLessonCount = course.modules.reduce((sum, mod) => sum + mod.lessons.length, 0)
+  const lessonCount = loadedLessonCount > 0 ? loadedLessonCount : course.lessons
   const moduleCount = course.modules.length
   const prerequisite = describeDetailPrerequisite(course)
   const learningOutcomes = sanitizeStringList(
