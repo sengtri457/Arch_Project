@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { AiError } from "@/lib/ai/types"
 import { answerQuestion } from "@/lib/chatbot/chat-service"
-import type { ChatResponse } from "@/lib/chatbot/types"
+import type { ChatErrorCode, ChatResponse } from "@/lib/chatbot/types"
 import { getClientIp, rateLimit } from "@/lib/rate-limit"
 import { chatRequestSchema, MAX_REQUEST_LENGTH } from "@/lib/validations/chat-schema"
 
@@ -10,7 +10,7 @@ export const maxDuration = 60
 
 const QUESTIONS_PER_MINUTE = 10
 
-function fail(status: number, code: string, message: string, headers?: HeadersInit) {
+function fail(status: number, code: ChatErrorCode, message: string, headers?: HeadersInit) {
   return NextResponse.json<ChatResponse>({ success: false, error: { code, message } }, { status, headers })
 }
 

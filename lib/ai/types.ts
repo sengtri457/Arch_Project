@@ -1,12 +1,54 @@
+export type AiRole = "system" | "user" | "assistant"
+
 export interface AiMessage {
-  role: "system" | "user" | "assistant"
+  role: AiRole
   content: string
+}
+
+export interface AiProviderConfig {
+  apiKey: string
+  baseUrl: string
+  model: string
+  timeoutMs: number
 }
 
 export interface AiOptions {
   /** Ask for a JSON object. The prompt must also say "JSON" and show an example. */
   json?: boolean
   maxTokens?: number
+  temperature?: number
+  timeoutMs?: number
+}
+
+export interface AiUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+}
+
+export interface AiCompletionResult {
+  content: string
+  finishReason: string | null
+  model?: string
+  usage?: AiUsage
+}
+
+export interface DeepSeekChatCompletionChoice {
+  finish_reason?: string | null
+  message?: {
+    role?: string
+    content?: string | null
+  }
+}
+
+export interface DeepSeekChatCompletionPayload {
+  choices?: DeepSeekChatCompletionChoice[]
+  model?: string
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    total_tokens?: number
+  }
 }
 
 export type AiErrorReason = "not_configured" | "timeout" | "network" | "http" | "bad_response"
