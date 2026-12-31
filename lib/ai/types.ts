@@ -12,18 +12,30 @@ export interface AiProviderConfig {
   timeoutMs: number
 }
 
+export interface AiUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+}
+
+export interface AiUsageEvent extends AiUsage {
+  model: string
+}
+
 export interface AiOptions {
   /** Ask for a JSON object. The prompt must also say "JSON" and show an example. */
   json?: boolean
   maxTokens?: number
   temperature?: number
   timeoutMs?: number
-}
-
-export interface AiUsage {
-  promptTokens: number
-  completionTokens: number
-  totalTokens: number
+  /** Disable reasoning/thinking tokens when supported (defaults to env/true). */
+  disableThinking?: boolean
+  /** Number of retries for transient failures (default 1, clamped 0..2). */
+  maxRetries?: number
+  /** Delay between retries in ms (default 500, clamped 0..5000). */
+  retryDelayMs?: number
+  /** Lightweight token-count telemetry hook (counts & model only — never prompts/secrets). */
+  onUsage?: (usage: AiUsageEvent) => void
 }
 
 export interface AiCompletionResult {
