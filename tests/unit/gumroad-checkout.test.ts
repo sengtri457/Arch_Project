@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { describe, it, expect } from "vitest"
 import {
   buildGumroadCheckoutUrl,
@@ -140,8 +142,6 @@ describe("Payment Logos & Custom Course URL Resolution", () => {
   })
 
   it("verifies payment brand logo assets exist in public/logo-payment/", () => {
-    const fs = require("fs")
-    const path = require("path")
     const logos = [
       "KHQR-available-here-logo-with-bg.webp",
       "visacard.png",
