@@ -2,11 +2,22 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { ChatbotDatabaseError } from "@/lib/chatbot/errors"
 import {
   COURSE_DIFFICULTIES,
+  type CourseContentInfo,
   type CourseDifficulty,
+  type CourseDifficultyInfo,
+  type CourseDurationInfo,
+  type CourseInstructorInfo,
   type CourseLookupResult,
+  type CoursePrerequisitesInfo,
+  type CoursePriceInfo,
+  type CourseSourceReference,
   type PublicChapter,
   type PublicCourse,
+  type PublicCourseDetail,
   type PublicCourseSummary,
+  type PublicLessonSummary,
+  type PublicModuleSummary,
+  type PublicPrerequisiteCourseRef,
 } from "@/lib/chatbot/types"
 
 export const PUBLIC_COURSE_BASE_COLUMNS =
@@ -254,25 +265,312 @@ export async function searchPublishedCourses(
   return (data as unknown as RawCourseRow[]).filter(isPublishedRow).map(toPublicCourseSummary)
 }
 
-/** Published chapters and lesson titles, or null when they cannot be read. */
-export async function getCourseChapters(course: PublicCourse): Promise<PublicChapter[] | null> {
-  const { data, error } = await createPublicSupabaseClient().rpc("get_course_modules", {
-    p_slug: course.slug ?? course.id,
+/** Builds the canonical public course landing route (`/courses/[slug]`). */
+export function buildCourseUrl(slug: string): string {
+  return `/courses/${slug.trim()}`
+}
+
+/** Builds a canonical course source reference safe for chat responses and UI links. */
+export function toCourseSourceReference(
+  course: Pick<PublicCourseSummary, "course_id" | "title" | "slug">
+): CourseSourceReference {
+  return {
+    id: course.course_id,
+    title: course.title,
+    url: buildCourseUrl(course.slug),
+  }
+}
+
+function toPublicLessonSummary(
+  raw: Record<string, unknown>,
+  fallbackIndex: number
+): PublicLessonSummary | null {
+  const title = asTrimmedStringOrNull(raw.title)
+  if (!title) return null
+
+  return {
+    lesson_id: asTrimmedStringOrNull(raw.lesson_id) ?? `lesson-${fallbackIndex + 1}`,
+    order_index: parseNonNegativeInt(raw.order_index) ?? fallbackIndex + 1,
+    title,
+    duration_minutes: parseNonNegativeInt(raw.duration_minutes),
+    is_preview: Boolean(raw.is_preview),
+  }
+}
+
+function toPublicModuleSummary(
+  raw: Record<string, unknown>,
+  courseId: string,
+  fallbackIndex: number
+): PublicModuleSummary | null {
+  if (raw.is_published === false) return null
+
+  const title = asTrimmedStringOrNull(raw.module_title) ?? asTrimmedStringOrNull(raw.title)
+  if (!title) return null
+
+  const lessons = Array.isArray(raw.lessons)
+    ? raw.lessons
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+        .map((item, idx) => toPublicLessonSummary(item, idx))
+        .filter((item): item is PublicLessonSummary => item !== null)
+        .sort((a, b) => a.order_index - b.order_index)
+    : []
+
+  return {
+    module_id: asTrimmedStringOrNull(raw.module_id) ?? `module-${fallbackIndex + 1}`,
+    course_id: asTrimmedStringOrNull(raw.course_id) ?? courseId,
+    order_index:
+      parseNonNegativeInt(raw.module_order_index) ??
+      parseNonNegativeInt(raw.order_index) ??
+      fallbackIndex + 1,
+    title,
+    description:
+      asTrimmedStringOrNull(raw.module_description) ?? asTrimmedStringOrNull(raw.description),
+    lessons,
+  }
+}
+
+/**
+ * Fetches published modules and strictly allowlisted lesson metadata for a published course.
+ * Verifies parent publication before invoking any RPC and falls back to `get_course_curriculum`
+ * only after confirming `courses.is_published = true` (stripping asset/video/thumbnail fields).
+ */
+export async function getPublishedCourseModules(
+  course: Pick<PublicCourseSummary, "course_id" | "slug">,
+  client: SupabaseClient = createPublicSupabaseClient(),
+  options?: { courseVerifiedPublished?: boolean }
+): Promise<PublicModuleSummary[]> {
+  let verifiedCourseId = course.course_id
+  let verifiedSlug = course.slug || course.course_id
+
+  if (options?.courseVerifiedPublished !== true) {
+    const verified = await findPublishedCourseByIdOrSlug(course.course_id || course.slug, client)
+    if (!verified) return []
+    verifiedCourseId = verified.course_id
+    verifiedSlug = verified.slug || verified.course_id
+  }
+
+  const { data: modData, error: modError } = await client.rpc("get_course_modules", {
+    p_slug: verifiedSlug,
   })
-  if (error) {
-    console.warn("[Chat] Chapters not loaded:", error.message)
+  if (modError) {
+    throw new CourseDataError(modError.message || "Failed to load course modules")
+  }
+
+  if (Array.isArray(modData) && modData.length > 0) {
+    return (modData as Array<Record<string, unknown>>)
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+      .map((item, idx) => toPublicModuleSummary(item, verifiedCourseId, idx))
+      .filter((item): item is PublicModuleSummary => item !== null)
+      .sort((a, b) => a.order_index - b.order_index)
+  }
+
+  // Fallback for published courses that have lessons without course_modules rows.
+  // Safe only because the parent course publication check succeeded above.
+  const { data: currData, error: currError } = await client.rpc("get_course_curriculum", {
+    p_slug: verifiedSlug,
+  })
+  if (currError) {
+    throw new CourseDataError(currError.message || "Failed to load course curriculum")
+  }
+
+  const lessons = Array.isArray(currData)
+    ? (currData as Array<Record<string, unknown>>)
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+        .map((item, idx) => toPublicLessonSummary(item, idx))
+        .filter((item): item is PublicLessonSummary => item !== null)
+        .sort((a, b) => a.order_index - b.order_index)
+    : []
+
+  if (lessons.length === 0) return []
+
+  return [
+    {
+      module_id: `curriculum-${verifiedCourseId}`,
+      course_id: verifiedCourseId,
+      order_index: 1,
+      title: "Course Curriculum",
+      description: null,
+      lessons,
+    },
+  ]
+}
+
+/** Resolves a linked prerequisite course only if it is currently published. */
+export async function resolvePublishedPrerequisite(
+  prerequisiteCourseId: string | null,
+  client: SupabaseClient = createPublicSupabaseClient(),
+  publishedCatalog?: PublicCourseSummary[]
+): Promise<PublicPrerequisiteCourseRef | null> {
+  if (!prerequisiteCourseId) return null
+
+  const found = publishedCatalog
+    ? (publishedCatalog.find((c) => c.course_id === prerequisiteCourseId) ?? null)
+    : await findPublishedCourseByIdOrSlug(prerequisiteCourseId, client)
+
+  if (!found) return null
+  return {
+    course_id: found.course_id,
+    slug: found.slug,
+    title: found.title,
+    url: buildCourseUrl(found.slug),
+  }
+}
+
+/** Enriches a verified published course summary with prerequisite ref and public syllabus. */
+export async function enrichPublishedCourseDetail(
+  course: PublicCourseSummary,
+  client: SupabaseClient = createPublicSupabaseClient(),
+  options?: { includeModules?: boolean; publishedCatalog?: PublicCourseSummary[] }
+): Promise<PublicCourseDetail> {
+  const [prerequisiteCourse, modules] = await Promise.all([
+    resolvePublishedPrerequisite(course.prerequisite_course_id, client, options?.publishedCatalog),
+    options?.includeModules === false
+      ? Promise.resolve<PublicModuleSummary[]>([])
+      : getPublishedCourseModules(course, client, { courseVerifiedPublished: true }),
+  ])
+
+  return {
+    ...course,
+    url: buildCourseUrl(course.slug),
+    prerequisite_course: prerequisiteCourse,
+    prerequisites: null,
+    modules,
+  }
+}
+
+/** Fetches complete public-safe detail for a published course by UUID or slug. */
+export async function getPublishedCourseDetail(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient(),
+  options?: { includeModules?: boolean; publishedCatalog?: PublicCourseSummary[] }
+): Promise<PublicCourseDetail | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  return enrichPublishedCourseDetail(course, client, options)
+}
+
+export async function getPublishedCoursePrice(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<CoursePriceInfo | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  return {
+    course_id: course.course_id,
+    title: course.title,
+    slug: course.slug,
+    url: buildCourseUrl(course.slug),
+    price: course.price,
+    currency: "USD",
+  }
+}
+
+export async function getPublishedCourseDuration(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<CourseDurationInfo | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  return {
+    course_id: course.course_id,
+    title: course.title,
+    slug: course.slug,
+    url: buildCourseUrl(course.slug),
+    duration: course.duration,
+  }
+}
+
+export async function getPublishedCourseDifficulty(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<CourseDifficultyInfo | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  return {
+    course_id: course.course_id,
+    title: course.title,
+    slug: course.slug,
+    url: buildCourseUrl(course.slug),
+    difficulty: course.difficulty,
+  }
+}
+
+export async function getPublishedCourseInstructor(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<CourseInstructorInfo | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  return {
+    course_id: course.course_id,
+    title: course.title,
+    slug: course.slug,
+    url: buildCourseUrl(course.slug),
+    instructor: course.instructor,
+  }
+}
+
+export async function getPublishedCoursePrerequisites(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient(),
+  publishedCatalog?: PublicCourseSummary[]
+): Promise<CoursePrerequisitesInfo | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  const prerequisiteCourse = await resolvePublishedPrerequisite(
+    course.prerequisite_course_id,
+    client,
+    publishedCatalog
+  )
+  return {
+    course_id: course.course_id,
+    title: course.title,
+    slug: course.slug,
+    url: buildCourseUrl(course.slug),
+    prerequisite_course: prerequisiteCourse,
+    prerequisites: null,
+    available: prerequisiteCourse !== null,
+  }
+}
+
+export async function getPublishedCourseContent(
+  identifier: string,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<CourseContentInfo | null> {
+  const course = await findPublishedCourseByIdOrSlug(identifier, client)
+  if (!course) return null
+  const modules = await getPublishedCourseModules(course, client, { courseVerifiedPublished: true })
+  return {
+    course_id: course.course_id,
+    title: course.title,
+    slug: course.slug,
+    url: buildCourseUrl(course.slug),
+    lessons: course.lessons,
+    features: course.features,
+    modules,
+  }
+}
+
+/** Published chapters and lesson titles, or null when they cannot be read. */
+export async function getCourseChapters(
+  course: PublicCourse,
+  client: SupabaseClient = createPublicSupabaseClient()
+): Promise<PublicChapter[] | null> {
+  try {
+    const modules = await getPublishedCourseModules(
+      { course_id: course.id, slug: course.slug ?? course.id },
+      client,
+      { courseVerifiedPublished: true }
+    )
+    return modules.map((m) => ({
+      title: m.title,
+      description: m.description,
+      lessons: m.lessons.map((l) => l.title),
+    }))
+  } catch (err) {
+    console.warn("[Chat] Chapters not loaded:", err instanceof Error ? err.message : "unknown error")
     return null
   }
-  // The function also returns video ids. Only titles and descriptions go further.
-  return ((data ?? []) as Array<Record<string, unknown>>).map((m) => ({
-    title: typeof m.module_title === "string" ? m.module_title : "",
-    description: typeof m.module_description === "string" && m.module_description ? m.module_description : null,
-    lessons: Array.isArray(m.lessons)
-      ? m.lessons
-          .map((l) => (l && typeof l === "object" ? (l as Record<string, unknown>).title : null))
-          .filter((title): title is string => typeof title === "string" && title.length > 0)
-      : [],
-  }))
 }
 
 const GENERIC_WORDS = new Set([

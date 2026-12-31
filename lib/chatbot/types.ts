@@ -233,3 +233,57 @@ export interface PublicChapter {
   description: string | null
   lessons: string[]
 }
+
+export interface CoursePriceInfo {
+  course_id: string
+  title: string
+  slug: string
+  url: string
+  price: number | null
+  currency: "USD"
+}
+
+export interface CourseDurationInfo {
+  course_id: string
+  title: string
+  slug: string
+  url: string
+  duration: string | null
+}
+
+export interface CourseDifficultyInfo {
+  course_id: string
+  title: string
+  slug: string
+  url: string
+  difficulty: CourseDifficulty | null
+}
+
+export interface CourseInstructorInfo {
+  course_id: string
+  title: string
+  slug: string
+  url: string
+  instructor: string | null
+}
+
+export interface CoursePrerequisitesInfo {
+  course_id: string
+  title: string
+  slug: string
+  url: string
+  prerequisite_course: PublicPrerequisiteCourseRef | null
+  /** Free-text prerequisites column does not exist on public.courses; always null. */
+  prerequisites: string | null
+  available: boolean
+}
+
+export interface CourseContentInfo {
+  course_id: string
+  title: string
+  slug: string
+  url: string
+  lessons: number | null
+  features: string[]
+  modules: PublicModuleSummary[]
+}
