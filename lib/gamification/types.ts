@@ -15,6 +15,13 @@ export const XP_REWARDS: Record<CoreXpEventType, number> = {
   course_completed: 150,
 }
 
+export const PLAY_XP = {
+  hotkey_drill: 15,
+  jam_entered: 50,
+  jam_won: 100,
+  portfolio_quest_completed: 100,
+} as const
+
 export interface QuizQuestion {
   id: string
   prompt: string

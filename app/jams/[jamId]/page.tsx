@@ -1,0 +1,14 @@
+import type { Metadata } from "next"
+import { JamDetail } from "@/components/play/jams"
+import { PlayPage } from "@/components/play/play-ui"
+
+export const metadata: Metadata = { title: "Render Jam" }
+
+export default async function Page({ params }: { params: Promise<{ jamId: string }> }) {
+  const { jamId } = await params
+  return (
+    <PlayPage title="Render Jam" intro="Submit before the timer ends. You can replace your entry until then.">
+      <JamDetail jamId={jamId} />
+    </PlayPage>
+  )
+}

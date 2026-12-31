@@ -2,6 +2,7 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Poppins } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { SiteTracker } from "@/components/tracking/site-tracker"
 import Script from "next/script"
 import { ScrollToTopButton } from "@/components/scroll-to-top-button"
 import { ErrorHandler } from "@/components/error-handler"
@@ -157,6 +158,7 @@ export default function RootLayout({
             {children}
             <ScrollToTopButton />
             <Analytics />
+            <SiteTracker />
           </ReactQueryProvider>
         </AuthProvider>
       </body>

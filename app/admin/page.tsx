@@ -15,6 +15,9 @@ import { useAddYoutubeVideoMutation, useUpdateYoutubeVideoMutation, useDeleteYou
 import { YoutubeVideo } from "@/types/youtube-video"
 import { exportCourseToExcel, exportCourseToPDF } from "@/lib/export-utils"
 import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
+import { TrafficPanel } from "@/components/admin/traffic-panel"
+import { LootPanel } from "@/components/admin/loot-panel"
+import { JamsPanel } from "@/components/admin/jams-panel"
 import { buildInquiryMailto, buildGmailWebUrl } from "@/lib/inquiry-utils"
 import {
   MAX_BEHANCE_IMPORT_URLS,
@@ -96,6 +99,8 @@ import {
   Globe,
   Award,
   Tag,
+  Gift,
+  Trophy,
   Quote,
   BarChart3,
   ChevronLeft,
@@ -133,7 +138,7 @@ import {
   Cell
 } from "recharts"
 
-type AdminTab = "overview" | "crm" | "courses" | "modules" | "projects" | "submissions" | "inquiries" | "analytics" | "plans" | "promos" | "testimonials" | "users" | "manual_access" | "student-showcase" | "media" | "payments"
+type AdminTab = "overview" | "crm" | "courses" | "modules" | "projects" | "submissions" | "inquiries" | "analytics" | "plans" | "promos" | "testimonials" | "users" | "manual_access" | "student-showcase" | "media" | "payments" | "traffic" | "loot" | "jams"
 
 function generateLessonAssetFileName(originalName: string): string {
   const sanitizedName = originalName.replace(/[^a-zA-Z0-9.-]/g, '_')
@@ -183,7 +188,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const tabParam = new URLSearchParams(window.location.search).get("tab")
-    const validTabs: AdminTab[] = ["overview", "analytics", "courses", "modules", "projects", "submissions", "crm", "plans", "promos", "testimonials", "inquiries", "users", "manual_access", "student-showcase", "media", "payments"]
+    const validTabs: AdminTab[] = ["overview", "analytics", "courses", "modules", "projects", "submissions", "crm", "plans", "promos", "testimonials", "inquiries", "users", "manual_access", "student-showcase", "media", "payments", "traffic", "loot", "jams"]
     if (tabParam && validTabs.includes(tabParam as AdminTab)) {
       setActiveTab(tabParam as AdminTab)
     }
@@ -2160,6 +2165,19 @@ export default function AdminDashboard() {
                   <BarChart3 className="w-4 h-4" />
                   {!sidebarCollapsed && <span>Syllabus Analytics</span>}
                 </button>
+
+                <button
+                  onClick={() => setActiveTab("traffic")}
+                  title="Website Traffic"
+                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
+                    activeTab === "traffic"
+                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
+                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
+                  }`}
+                >
+                  <Globe className="w-4 h-4" />
+                  {!sidebarCollapsed && <span>Website Traffic</span>}
+                </button>
               </div>
             </div>
 
@@ -2195,6 +2213,32 @@ export default function AdminDashboard() {
                 >
                   <Layers className="w-4 h-4" />
                   {!sidebarCollapsed && <span>Modules Manager</span>}
+                </button>
+
+                <button
+                  onClick={() => setActiveTab("loot")}
+                  title="Asset Loot"
+                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
+                    activeTab === "loot"
+                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
+                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
+                  }`}
+                >
+                  <Gift className="w-4 h-4" />
+                  {!sidebarCollapsed && <span>Asset Loot</span>}
+                </button>
+
+                <button
+                  onClick={() => setActiveTab("jams")}
+                  title="Render Jams"
+                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
+                    activeTab === "jams"
+                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
+                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
+                  }`}
+                >
+                  <Trophy className="w-4 h-4" />
+                  {!sidebarCollapsed && <span>Render Jams</span>}
                 </button>
 
                 <button
@@ -2395,6 +2439,10 @@ export default function AdminDashboard() {
               </div>
             ) : (
               <>
+                {activeTab === "traffic" && <TrafficPanel />}
+                {activeTab === "loot" && <LootPanel />}
+                {activeTab === "jams" && <JamsPanel />}
+
                 {/* 1. OVERVIEW TAB */}
                 {activeTab === "overview" && (
                   <div className="space-y-8">
