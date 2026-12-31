@@ -13,6 +13,7 @@ import {
   listPublishedCourses,
   lookupPublishedCourse,
   PUBLIC_COURSE_BASE_COLUMNS,
+  PUBLIC_COURSE_COLUMNS_FULL,
   PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE,
   resolvePublishedCourse,
   retrieveCoursesForComparison,
@@ -190,7 +191,7 @@ describe("listPublishedCourses", () => {
 
     expect(calls).toHaveLength(1)
     expect(calls[0].table).toBe("courses")
-    expect(calls[0].selectCols).toBe(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
+    expect(calls[0].selectCols).toBe(PUBLIC_COURSE_COLUMNS_FULL)
     expect(calls[0].eqFilters).toEqual([["is_published", true]])
     expect(calls[0].orCalled).toBe(false)
 
@@ -211,7 +212,17 @@ describe("listPublishedCourses", () => {
     }
   })
 
-  it("falls back to base allowlist only when prerequisite_course_id column is missing (42703)", async () => {
+  it("falls back cleanly when showcase_projects or prerequisite_course_id columns are missing (42703)", async () => {
+    const missingShowcase = createMockSupabase({
+      rows: sampleRows,
+      errorOnceForColumn: "showcase_projects",
+    })
+    const showcaseCourses = await listPublishedCourses(missingShowcase.client)
+    expect(missingShowcase.calls).toHaveLength(2)
+    expect(missingShowcase.calls[0].selectCols).toBe(PUBLIC_COURSE_COLUMNS_FULL)
+    expect(missingShowcase.calls[1].selectCols).toBe(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
+    expect(showcaseCourses).toHaveLength(2)
+
     const { client, calls } = createMockSupabase({
       rows: sampleRows,
       errorOnceForColumn: "prerequisite_course_id",
@@ -219,9 +230,45 @@ describe("listPublishedCourses", () => {
     const courses = await listPublishedCourses(client)
 
     expect(calls).toHaveLength(2)
-    expect(calls[0].selectCols).toBe(PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE)
+    expect(calls[0].selectCols).toBe(PUBLIC_COURSE_COLUMNS_FULL)
     expect(calls[1].selectCols).toBe(PUBLIC_COURSE_BASE_COLUMNS)
     expect(courses).toHaveLength(2)
+  })
+
+  it("strips image URLs from showcase_projects while keeping educational metadata", async () => {
+    const rowsWithShowcase = [
+      {
+        ...sampleRows[0],
+        showcase_projects: [
+          {
+            title: "Modern Tropical Villa",
+            category: "Exterior",
+            scope: "Residential CGI",
+            description: "Full daylight exterior scene rendered in D5 Render.",
+            cover_image: "https://cdn.example/secret-cover.jpg",
+            gallery_images: ["https://cdn.example/gallery-1.jpg"],
+            skills: ["Daylight", "Materials"],
+            software: ["D5 Render", "SketchUp"],
+          },
+        ],
+      },
+    ]
+    const { client } = createMockSupabase({ rows: rowsWithShowcase })
+    const [course] = await listPublishedCourses(client)
+    expect(course?.showcase_projects).toEqual([
+      {
+        title: "Modern Tropical Villa",
+        category: "Exterior",
+        scope: "Residential CGI",
+        description: "Full daylight exterior scene rendered in D5 Render.",
+        skills: ["Daylight", "Materials"],
+        software: ["D5 Render", "SketchUp"],
+      },
+    ])
+    const serialized = JSON.stringify(course?.showcase_projects)
+    expect(serialized).not.toContain("cover_image")
+    expect(serialized).not.toContain("gallery_images")
+    expect(serialized).not.toContain("secret-cover.jpg")
   })
 
   it("returns empty array when database is empty (no mock fallback) and throws typed error on DB failure", async () => {

@@ -15,6 +15,9 @@ pnpm test
 pnpm typecheck
 pnpm lint
 pnpm build
+
+# Live bilingual AI audit harness (runs against .env provider)
+pnpm eval:chat -- --spawn --limit=6 --delay-ms=500
 ```
 
 ## Verified Baseline (PR #132 / `95f4c2e`)

@@ -37,10 +37,21 @@ interface ChatMessageProps {
   role: "user" | "assistant"
   content: string
   sources?: ChatSource[]
+  followUps?: string[]
+  followUpsDisabled?: boolean
   onOpenSource?: () => void
+  onPickFollowUp?: (question: string) => void
 }
 
-export function ChatMessage({ role, content, sources = [], onOpenSource }: ChatMessageProps) {
+export function ChatMessage({
+  role,
+  content,
+  sources = [],
+  followUps = [],
+  followUpsDisabled = false,
+  onOpenSource,
+  onPickFollowUp,
+}: ChatMessageProps) {
   const mine = role === "user"
   const safeSources = sources.filter((source) => isSafeChatSourceUrl(source.url))
 
@@ -70,6 +81,21 @@ export function ChatMessage({ role, content, sources = [], onOpenSource }: ChatM
             </li>
           ))}
         </ul>
+      )}
+      {!mine && followUps.length > 0 && onPickFollowUp && (
+        <div className="flex max-w-full flex-wrap gap-1.5 pt-0.5" role="group" aria-label="Suggested follow-up questions">
+          {followUps.map((question) => (
+            <button
+              key={question}
+              type="button"
+              disabled={followUpsDisabled}
+              onClick={() => onPickFollowUp(question)}
+              className="max-w-full cursor-pointer break-words rounded-full border border-zinc-700/80 bg-zinc-950/60 px-3 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:border-[#9ACD32]/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {question}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

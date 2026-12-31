@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "eval:chat": "node scripts/eval-chat.mjs",
     "export": "next build && node scripts/remove-large-files.js",
     "start": "next start"
   },

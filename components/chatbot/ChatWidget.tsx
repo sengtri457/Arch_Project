@@ -10,12 +10,14 @@ import { ChatInput } from "@/components/chatbot/ChatInput"
 import { ChatLoading } from "@/components/chatbot/ChatLoading"
 import { ChatMessage } from "@/components/chatbot/ChatMessage"
 import { ChatSuggestions } from "@/components/chatbot/ChatSuggestions"
-import type { ChatSource } from "@/lib/chatbot/types"
+import { getContextualFollowUps } from "@/components/chatbot/follow-ups"
+import type { ChatIntent, ChatSource } from "@/lib/chatbot/types"
 
 interface Message {
   id: number
   role: "user" | "assistant"
   content: string
+  intent?: ChatIntent
   sources?: ChatSource[]
 }
 
@@ -105,7 +107,13 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
       if (result.ok) {
         setMessages([
           ...thread,
-          { id: nextId.current++, role: "assistant", content: result.data.answer, sources: result.data.sources },
+          {
+            id: nextId.current++,
+            role: "assistant",
+            content: result.data.answer,
+            intent: result.data.intent,
+            sources: result.data.sources,
+          },
         ])
       } else if (!result.aborted) {
         if (!result.canRetry) {
@@ -213,16 +221,33 @@ export function ChatWidget({ defaultOpen = false }: ChatWidgetProps) {
         {messages.length === 0 && (
           <ChatSuggestions onCoursePage={Boolean(pageCourse)} disabled={busy || coolingDown} onPick={send} />
         )}
-        {messages.map((m) => (
-          <ChatMessage
-            key={m.id}
-            role={m.role}
-            content={m.content}
-            sources={m.sources}
-            // On a phone the chat covers the page, so close it to show the course.
-            onOpenSource={() => window.innerWidth < 640 && setOpen(false)}
-          />
-        ))}
+        {messages.map((m, idx) => {
+          const isLatestAssistant =
+            m.role === "assistant" && idx === messages.length - 1 && !busy && !error && Boolean(m.intent)
+          const followUps =
+            isLatestAssistant && m.intent
+              ? getContextualFollowUps({
+                  intent: m.intent,
+                  answer: m.content,
+                  sources: m.sources ?? [],
+                  lastUserMessage: idx > 0 ? messages[idx - 1]?.content : undefined,
+                  pageCourse,
+                })
+              : []
+          return (
+            <ChatMessage
+              key={m.id}
+              role={m.role}
+              content={m.content}
+              sources={m.sources}
+              followUps={followUps}
+              followUpsDisabled={busy || coolingDown}
+              onPickFollowUp={send}
+              // On a phone the chat covers the page, so close it to show the course.
+              onOpenSource={() => window.innerWidth < 640 && setOpen(false)}
+            />
+          )
+        })}
         {busy && <ChatLoading />}
         {error && (
           <div role="alert" className="rounded-2xl border border-red-500/40 bg-red-500/10 px-3.5 py-3 text-sm text-red-200">
