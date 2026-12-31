@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { ChatbotDatabaseError } from "@/lib/chatbot/errors"
 import {
   COURSE_DIFFICULTIES,
+  type CourseComparisonBatchResult,
   type CourseContentInfo,
   type CourseDifficulty,
   type CourseDifficultyInfo,
@@ -26,6 +27,7 @@ export const PUBLIC_COURSE_COLUMNS_WITH_PREREQUISITE = `${PUBLIC_COURSE_BASE_COL
 export const MAX_PUBLISHED_COURSES = 100
 export const MAX_SEARCH_RESULTS = 10
 export const MAX_SEARCH_TERM_LENGTH = 100
+export const MAX_COMPARE_COURSES = 4
 
 const QUERY_TIMEOUT_MS = 8_000
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -678,6 +680,70 @@ export async function lookupPublishedCourse(
 
   const courses = await listPublishedCourses(client)
   return resolvePublishedCourse(query, courses)
+}
+
+/**
+ * Resolves multiple requested courses independently against the live published catalog
+ * for `COURSE_COMPARE`. Tracks matched, ambiguous, and missing names explicitly and
+ * caps the number of compared courses to bound DB/token usage.
+ */
+export async function retrieveCoursesForComparison(
+  courseNames: string[],
+  client: SupabaseClient = createPublicSupabaseClient(),
+  options?: { maxCourses?: number; includeModules?: boolean }
+): Promise<CourseComparisonBatchResult<PublicCourseDetail>> {
+  const requestedMax = options?.maxCourses ?? MAX_COMPARE_COURSES
+  const maxCourses = Math.min(5, Math.max(2, Math.trunc(requestedMax)))
+
+  const seenQueries = new Set<string>()
+  const uniqueNames: string[] = []
+  for (const rawName of courseNames) {
+    const cleaned = sanitizeSearchTerm(rawName)
+    if (!cleaned) continue
+    const key = cleaned.toLowerCase()
+    if (seenQueries.has(key)) continue
+    seenQueries.add(key)
+    uniqueNames.push(cleaned)
+  }
+
+  if (uniqueNames.length === 0) {
+    return { matched: [], ambiguous: [], notFound: [], capped: false, maxCourses }
+  }
+
+  const catalog = await listPublishedCourses(client)
+  const matchedSummaries: PublicCourseSummary[] = []
+  const matchedIds = new Set<string>()
+  const ambiguous: Array<{ query: string; candidates: PublicCourseSummary[] }> = []
+  const notFound: string[] = []
+  let capped = false
+
+  for (const name of uniqueNames) {
+    const resolution = resolvePublishedCourse(name, catalog)
+    if (resolution.status === "matched") {
+      if (matchedIds.has(resolution.course.course_id)) continue
+      if (matchedSummaries.length >= maxCourses) {
+        capped = true
+        continue
+      }
+      matchedIds.add(resolution.course.course_id)
+      matchedSummaries.push(resolution.course)
+    } else if (resolution.status === "ambiguous") {
+      ambiguous.push({ query: resolution.query, candidates: resolution.candidates })
+    } else {
+      notFound.push(resolution.query)
+    }
+  }
+
+  const matched = await Promise.all(
+    matchedSummaries.map((course) =>
+      enrichPublishedCourseDetail(course, client, {
+        includeModules: options?.includeModules ?? true,
+        publishedCatalog: catalog,
+      })
+    )
+  )
+
+  return { matched, ambiguous, notFound, capped, maxCourses }
 }
 
 /** Finds the courses a name can mean: none, one, or several when the name is not clear. */

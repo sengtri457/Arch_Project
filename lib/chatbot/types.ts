@@ -287,3 +287,20 @@ export interface CourseContentInfo {
   features: string[]
   modules: PublicModuleSummary[]
 }
+
+export interface CourseComparisonBatchResult<TCourse = PublicCourseDetail> {
+  matched: TCourse[]
+  ambiguous: Array<{ query: string; candidates: PublicCourseSummary[] }>
+  notFound: string[]
+  capped: boolean
+  maxCourses: number
+}
+
+export interface TrustedCourseContextResult {
+  intent: ChatIntent
+  /** Delimited untrusted-data JSON block safe to embed into answer prompts. */
+  contextText: string
+  /** Verified course references derived deterministically from DB slugs. */
+  sources: CourseSourceReference[]
+  truncated: boolean
+}
