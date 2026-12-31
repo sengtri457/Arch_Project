@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
-import { ChatbotDatabaseError } from "@/lib/chatbot/errors"
+import { ChatbotDatabaseError, sanitizeLogMessage } from "@/lib/chatbot/errors"
 import {
   COURSE_DIFFICULTIES,
   type CourseComparisonBatchResult,
@@ -570,7 +570,7 @@ export async function getCourseChapters(
       lessons: m.lessons.map((l) => l.title),
     }))
   } catch (err) {
-    console.warn("[Chat] Chapters not loaded:", err instanceof Error ? err.message : "unknown error")
+    console.warn("[Chat] Chapters not loaded:", sanitizeLogMessage(err instanceof Error ? err.message : "unknown error"))
     return null
   }
 }

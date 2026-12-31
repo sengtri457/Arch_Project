@@ -26,6 +26,10 @@ export interface ChatbotRuntimeConfig {
 
 export interface ChatbotConfig extends AiProviderConfig, ChatbotRuntimeConfig {}
 
+export type ChatRateLimitStoreConfig =
+  | { provider: "upstash"; url: string; token: string }
+  | { provider: "memory" }
+
 type EnvMap = Record<string, string | undefined>
 
 function parsePositiveIntEnv(
@@ -75,6 +79,22 @@ export function getChatbotRuntimeConfig(env: EnvMap = process.env): ChatbotRunti
       MIN_CHATBOT_RATE_LIMIT_WINDOW_MS,
       MAX_CHATBOT_RATE_LIMIT_WINDOW_MS
     ),
+  }
+}
+
+export function getChatbotRateLimitStoreConfig(env: EnvMap = process.env): ChatRateLimitStoreConfig {
+  const rawUrl = env.UPSTASH_REDIS_REST_URL?.trim()
+  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim()
+  if (!rawUrl || !token) return { provider: "memory" }
+
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { provider: "memory" }
+    }
+    return { provider: "upstash", url: rawUrl.replace(/\/+$/, ""), token }
+  } catch {
+    return { provider: "memory" }
   }
 }
 

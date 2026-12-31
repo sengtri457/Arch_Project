@@ -48,6 +48,29 @@ const PUBLIC_ERROR_MESSAGES: Record<ChatLanguage, Record<ChatErrorCode, string>>
   },
 }
 
+/**
+ * Strips control characters (preventing CR/LF log forging) and redacts secrets,
+ * bearer tokens, JWTs, API keys, emails, and cookie/auth values before logging.
+ */
+export function sanitizeLogMessage(raw: string, maxLength = 160): string {
+  const safeLimit = Math.max(1, Math.trunc(maxLength))
+  const sanitized = raw
+    .replace(/[\u0000-\u001F\u007F]+/g, " ")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\bsk-[A-Za-z0-9_-]{6,}\b/gi, "[REDACTED_KEY]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?\b/gi, "[REDACTED_JWT]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED_EMAIL]")
+    .replace(
+      /\b(cookie|set-cookie|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*[^\s;,]+/gi,
+      "$1=[REDACTED]"
+    )
+    .replace(/\s+/g, " ")
+    .trim()
+
+  if (!sanitized) return "unknown error"
+  return sanitized.length <= safeLimit ? sanitized : `${sanitized.slice(0, safeLimit - 3)}...`
+}
+
 /** Returns a safe, user-facing message that never leaks secrets, SQL, or stack traces. */
 export function getSafePublicErrorMessage(
   code: ChatErrorCode,
@@ -178,7 +201,7 @@ export function toChatErrorResult(
       ...(err.retryAfter !== undefined
         ? { headers: { "Retry-After": String(err.retryAfter) } }
         : {}),
-      logReason: `${err.name}(${err.code}): ${err.message}`,
+      logReason: `${err.name}(${err.code}): ${sanitizeLogMessage(err.message)}`,
     }
   }
 

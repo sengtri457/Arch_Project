@@ -6,6 +6,7 @@ import {
   resolvePublishedCourse,
   toCourseSourceReference,
 } from "@/lib/chatbot/course-service"
+import { sanitizeLogMessage } from "@/lib/chatbot/errors"
 import { analyzeQuestion } from "@/lib/chatbot/intent-service"
 import { fixedReplies, generateGroundedResponse } from "@/lib/chatbot/response-service"
 import type {
@@ -51,7 +52,7 @@ async function enrichCourseSafely(
     })
   } catch (err) {
     if (!includeModules) throw err
-    console.warn("[Chat] Modules not loaded:", err instanceof Error ? err.message : "unknown error")
+    console.warn("[Chat] Modules not loaded:", sanitizeLogMessage(err instanceof Error ? err.message : "unknown error"))
     return enrichPublishedCourseDetail(course, undefined, {
       includeModules: false,
       publishedCatalog: catalog,

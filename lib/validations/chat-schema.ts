@@ -71,6 +71,28 @@ export const questionAnalysisSchema = z.object({
   requiresMultipleCourses: z.boolean().default(false),
 })
 
+const ALLOWED_MEDIA_TYPES = new Set(["application/json", "text/plain"])
+
+/**
+ * Accepts `application/json` (and Fetch's default `text/plain` when callers omit a header)
+ * while rejecting HTML, form-encoded, multipart, and other unsupported content types.
+ */
+export function validateContentType(
+  contentTypeHeader?: string | null
+): { ok: true } | { ok: false; error: ChatbotValidationError } {
+  if (!contentTypeHeader?.trim()) return { ok: true }
+  const mediaType = contentTypeHeader.split(";")[0]?.trim().toLowerCase() ?? ""
+  if (ALLOWED_MEDIA_TYPES.has(mediaType)) return { ok: true }
+
+  return {
+    ok: false,
+    error: new ChatbotValidationError(
+      "Unsupported Content-Type header",
+      CHAT_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE
+    ),
+  }
+}
+
 export function validateRawRequestSize(
   rawText: string,
   contentLengthHeader?: string | null
