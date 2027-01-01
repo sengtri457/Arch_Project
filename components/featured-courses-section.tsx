@@ -185,7 +185,7 @@ export function FeaturedCoursesSection({ courses }: FeaturedCoursesSectionProps)
   if (courses.length === 0) return null
 
   const buttonClass = cn(
-    "flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/20 text-white transition-all duration-200",
+    "flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-white/20 text-white transition-all duration-200",
     "hover:border-primary hover:bg-primary hover:text-black active:scale-95",
     FOCUS_RING
   )
@@ -198,7 +198,7 @@ export function FeaturedCoursesSection({ courses }: FeaturedCoursesSectionProps)
     >
       <Reveal className="mb-6 flex items-end justify-between gap-6 px-6 lg:px-12">
         <div>
-          <span className="mb-3 inline-block rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-sm text-white/90">
+          <span className="mb-3 inline-block rounded-[10px] border border-white/20 bg-white/10 px-4 py-1.5 text-sm text-white/90">
             Courses
           </span>
           <h2
@@ -273,7 +273,7 @@ function ViewAllCard({ isCopy }: { isCopy: boolean }) {
     <Link
       href="/courses"
       tabIndex={isCopy ? -1 : undefined}
-      className={cn("group relative block h-full min-h-[420px] overflow-hidden rounded-3xl bg-zinc-900", FOCUS_RING)}
+      className={cn("group relative block h-full min-h-[420px] overflow-hidden rounded-2xl bg-zinc-900", FOCUS_RING)}
     >
       <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 gap-1 transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transform-none">
         {COLLAGE_IMAGES.map((src) => (
@@ -283,7 +283,7 @@ function ViewAllCard({ isCopy }: { isCopy: boolean }) {
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent transition-opacity duration-300 group-hover:opacity-80" />
       <div className="absolute inset-x-6 bottom-6 flex items-center justify-between gap-4">
         <span className="text-3xl font-bold tracking-tight text-white">View all</span>
-        <span className="flex size-12 items-center justify-center rounded-full bg-primary text-black transition-transform duration-300 group-hover:rotate-45 motion-reduce:transform-none">
+        <span className="flex size-12 items-center justify-center rounded-[10px] bg-primary text-black transition-transform duration-300 group-hover:rotate-45 motion-reduce:transform-none">
           <ArrowUpRight size={22} aria-hidden="true" />
         </span>
       </div>
@@ -299,8 +299,8 @@ function CourseCard({ course, isCopy }: { course: Course; isCopy: boolean }) {
   ].filter((item) => item.label)
 
   return (
-    <article className="group relative flex h-full flex-col rounded-3xl bg-[#F8F6F1] p-4 text-zinc-900 transition-transform duration-500 ease-out hover:-translate-y-2 motion-reduce:transform-none">
-      <div className="aspect-video overflow-hidden rounded-2xl bg-zinc-300">
+    <article className="group relative flex h-full flex-col rounded-2xl bg-[#F8F6F1] p-4 text-zinc-900 transition-transform duration-500 ease-out hover:-translate-y-2 motion-reduce:transform-none">
+      <div className="aspect-video overflow-hidden rounded-[10px] bg-zinc-300">
         <img
           src={getMediaUrl(course.image)}
           alt=""
@@ -316,7 +316,7 @@ function CourseCard({ course, isCopy }: { course: Course; isCopy: boolean }) {
       <ul className="mb-5 mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-zinc-700">
         {meta.map(({ icon: Icon, label }) => (
           <li key={label} className="flex items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-black">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-primary text-black">
               <Icon size={13} aria-hidden="true" />
             </span>
             {label}
@@ -328,7 +328,7 @@ function CourseCard({ course, isCopy }: { course: Course; isCopy: boolean }) {
       <Link
         href={`/courses/${course.slug || course.id}`}
         tabIndex={isCopy ? -1 : undefined}
-        className="mt-auto flex min-h-12 items-center justify-center rounded-full bg-zinc-900 px-6 text-sm font-semibold text-white transition-colors duration-200 after:absolute after:inset-0 after:rounded-3xl group-hover:bg-primary group-hover:text-black focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-primary"
+        className="mt-auto flex min-h-12 items-center justify-center rounded-[10px] bg-zinc-900 px-6 text-sm font-semibold text-white transition-colors duration-200 after:absolute after:inset-0 after:rounded-2xl group-hover:bg-primary group-hover:text-black focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-primary"
       >
         Enroll Now<span className="sr-only">: {course.title}</span>
       </Link>
