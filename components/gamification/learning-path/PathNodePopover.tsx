@@ -2,29 +2,29 @@
 
 import { useEffect, useRef } from "react"
 import Link from "next/link"
-import { ArrowRight, CheckCircle2, Clock, Lock, X, Zap } from "lucide-react"
+import { ArrowRight, Lock, X } from "lucide-react"
 import type { LearningPathNode } from "@/lib/gamification/learning-path"
 import { getMediaUrl } from "@/lib/utils"
 
 const KIND_LABELS: Record<LearningPathNode["kind"], string> = {
-  lesson: "Video Lesson",
-  exercise: "Studio Lab",
-  quiz: "Chapter Quiz",
-  milestone: "Stage Trophy",
+  lesson: "Video lesson",
+  exercise: "Studio lab",
+  quiz: "Chapter quiz",
+  milestone: "Stage trophy",
 }
 
 function getActionLabel(node: LearningPathNode, hasAccess: boolean): string {
-  if (node.kind === "lesson" && node.isPreview && !hasAccess) return "Preview Free Lesson"
+  if (node.kind === "lesson" && node.isPreview && !hasAccess) return "Watch free preview"
   if (node.kind === "lesson") {
-    return node.state === "completed" ? "Review Lesson" : "Start Lesson"
+    return node.state === "completed" ? "Review lesson" : "Start lesson"
   }
   if (node.kind === "exercise") {
-    return node.state === "completed" ? "View Submission" : "Open Studio Lab"
+    return node.state === "completed" ? "View submission" : "Open studio lab"
   }
   if (node.kind === "quiz") {
-    return node.state === "completed" ? "Review Quiz" : "Take Chapter Quiz"
+    return node.state === "completed" ? "Review quiz" : "Take chapter quiz"
   }
-  return node.state === "completed" ? "Review Stage" : "Open Stage"
+  return node.state === "completed" ? "Review stage" : "Open stage"
 }
 
 export interface PathNodePopoverProps {
@@ -82,7 +82,11 @@ export function PathNodePopover({
       ? "md:left-[calc(100%+14px)] md:top-1/2 md:-translate-y-1/2 md:before:content-[''] md:before:absolute md:before:inset-y-0 md:before:-left-4 md:before:w-4"
       : "md:right-[calc(100%+14px)] md:top-1/2 md:-translate-y-1/2 md:before:content-[''] md:before:absolute md:before:inset-y-0 md:before:-right-4 md:before:w-4"
 
-  const scrimFrom = isLocked ? "from-[#110F18] via-[#110F18]/40" : "from-[#101412] via-[#101412]/35"
+  const details = [
+    KIND_LABELS[node.kind],
+    node.subtitle !== KIND_LABELS[node.kind] ? node.subtitle : null,
+    node.xpReward && !isLocked ? `${node.xpReward} XP` : null,
+  ].filter(Boolean)
 
   return (
     <div
@@ -92,107 +96,52 @@ export function PathNodePopover({
       aria-label={node.title}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
-      className={`mt-4 md:mt-0 md:absolute ${sidePositionClasses} w-[min(296px,calc(100vw-2rem))] md:w-[258px] rounded-2xl overflow-hidden border shadow-2xl z-30 transition-opacity duration-200 motion-reduce:transition-none ${
-        isLocked
-          ? "bg-[#110F18] border-zinc-700/90"
-          : "bg-[#101412] border-[#9ACD32]/55 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
-      }`}
+      className={`md:absolute ${sidePositionClasses} w-full max-w-sm rounded-2xl border border-white/15 bg-[#151021] shadow-[0_20px_50px_rgba(0,0,0,0.6)] z-30 animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none md:w-72`}
     >
-      <div className="relative aspect-video w-full overflow-hidden bg-zinc-950">
+      <div className="relative aspect-video overflow-hidden rounded-t-2xl bg-[#0e0a18]">
         <img
           src={getMediaUrl(node.thumbnailUrl)}
-          alt={node.title}
+          alt=""
           loading="lazy"
-          className={`w-full h-full object-cover ${isLocked ? "grayscale opacity-45" : ""}`}
+          className={`size-full object-cover ${isLocked ? "opacity-40 grayscale" : ""}`}
         />
-        <div
-          aria-hidden="true"
-          className={`absolute inset-0 bg-gradient-to-t ${scrimFrom} to-transparent`}
-        />
-
-        <span
-          className={`absolute top-2.5 left-2.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full font-mono border backdrop-blur-sm ${
-            isLocked
-              ? "bg-zinc-950/85 text-zinc-200 border-zinc-700"
-              : "bg-zinc-950/80 text-[#9ACD32] border-[#9ACD32]/40"
-          }`}
-        >
-          {KIND_LABELS[node.kind]}
-        </span>
-
-        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-          {node.xpReward && !isLocked ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-950/85 text-[#9ACD32] border border-[#9ACD32]/40 backdrop-blur-sm">
-              <Zap className="w-3 h-3" aria-hidden="true" />
-              +{node.xpReward} XP
-            </span>
-          ) : isLocked ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-950/85 text-zinc-300 border border-zinc-700 backdrop-blur-sm">
-              <Lock className="w-3 h-3" aria-hidden="true" />
-              Locked
-            </span>
-          ) : null}
-
-          {isPinned && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close lesson details"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-950/85 border border-zinc-700/80 text-zinc-200 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32]"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
-        <div className="absolute bottom-2 left-2.5 flex items-center gap-1.5">
-          {node.state === "completed" ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#9ACD32]/20 text-[#d8f39e] border border-[#9ACD32]/45 backdrop-blur-sm">
-              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-              Completed
-            </span>
-          ) : node.durationMinutes && node.durationMinutes > 0 ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-950/80 text-zinc-200 border border-zinc-700/80 backdrop-blur-sm">
-              <Clock className="w-3 h-3" aria-hidden="true" />
-              {node.durationMinutes}m
-            </span>
-          ) : node.isPreview && !hasAccess ? (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/40 backdrop-blur-sm">
-              Free Preview
-            </span>
-          ) : null}
-        </div>
+        {isPinned && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close lesson details"
+            className="absolute right-2 top-2 inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-black focus-visible:outline-2 focus-visible:outline-[#9ACD32]"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      <div className="p-3.5 space-y-2.5">
-        <div>
-          <h4 className="text-sm font-bold text-white leading-snug line-clamp-2">
-            {node.title}
-          </h4>
-          <p className="text-xs text-zinc-400 mt-1 leading-snug">{node.subtitle}</p>
-        </div>
+      <div className="p-4">
+        <h3 className="line-clamp-2 text-base font-semibold leading-snug text-white">{node.title}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-zinc-400">{details.join(" · ")}</p>
 
         {isLocked ? (
-          <div className="space-y-2.5">
-            <div className="flex items-start gap-2 rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-200 leading-relaxed">
-              <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
-              <span>{node.lockReason || "Complete the previous stage to unlock this item."}</span>
-            </div>
+          <>
+            <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-zinc-200">
+              <Lock className="mt-1 size-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              {node.lockReason || "Complete the previous stage to unlock this."}
+            </p>
             <Link
               href={node.blockingHref || `/courses/${slug}`}
-              className="flex items-center justify-center gap-2 w-full min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-zinc-800 text-white border border-zinc-700 hover:bg-zinc-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32]"
+              className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 px-4 text-sm font-semibold text-white transition-colors hover:border-white/40 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]"
             >
-              <span>{hasAccess ? "Jump to Required Stage" : "View Course Enrollment"}</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              {hasAccess ? "Go to required stage" : "See how to enroll"}
+              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
-          </div>
+          </>
         ) : (
           <Link
             href={node.href}
-            className="flex items-center justify-center gap-2 w-full min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-[#9ACD32] text-[#0A0E04] shadow-[0_4px_0_#6B921E] hover:bg-[#a6d93f] active:translate-y-[2px] active:shadow-[0_2px_0_#6B921E] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#101412] motion-reduce:transition-none"
+            className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#9ACD32] px-4 text-sm font-semibold text-[#0A0E04] transition duration-200 hover:bg-[#aede46] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            <span>{getActionLabel(node, hasAccess)}</span>
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            {getActionLabel(node, hasAccess)}
+            <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         )}
       </div>
