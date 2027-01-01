@@ -3,27 +3,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { motion } from "framer-motion"
+import { BookOpen, Check, ClipboardCheck, FlaskConical, Lock, Play, Trophy } from "lucide-react"
 import {
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ClipboardCheck,
-  FlaskConical,
-  Lock,
-  Play,
-  Trophy,
-} from "lucide-react"
-import {
-  extractStageWatermark,
   getPopoverSide,
   type LearningPathNode,
   type LearningPathUnit,
 } from "@/lib/gamification/learning-path"
+import { cn, getMediaUrl } from "@/lib/utils"
 import { PathNodePopover } from "./PathNodePopover"
+import { StageBuilding } from "./StageBuilding"
 
-const NODE_ROW_HEIGHT = 152
+// Must match the sm:h-32 row height below
+const NODE_ROW_HEIGHT = 128
 const SVG_HALF_WIDTH = 140
 const SVG_WIDTH = SVG_HALF_WIDTH * 2
+// CSS animation, so lessons still show if JavaScript is slow to load
+const ENTER = "animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out fill-mode-backwards motion-reduce:animate-none"
 const HOVER_OPEN_DELAY_MS = 110
 const HOVER_CLOSE_DELAY_MS = 180
 
@@ -41,74 +37,20 @@ export interface LearningPathCanvasProps {
   courseCompleted?: boolean
 }
 
-function renderNodeIcon(node: LearningPathNode) {
-  if (node.kind === "milestone") {
-    return (
-      <div className="flex flex-col items-center justify-center leading-none">
-        {node.state === "locked" ? (
-          <Lock className="w-5 h-5" aria-hidden="true" />
-        ) : (
-          <Trophy className="w-5 h-5" aria-hidden="true" />
-        )}
-        <span className="text-[11px] font-bold font-mono mt-0.5">
-          {String(node.stepNumber ?? "").padStart(2, "0")}
-        </span>
-      </div>
-    )
-  }
-
-  if (node.state === "locked") {
-    return <Lock className="w-6 h-6" aria-hidden="true" />
-  }
-  if (node.kind === "lesson") {
-    return node.state === "completed" ? (
-      <Check className="w-7 h-7 stroke-[3]" aria-hidden="true" />
-    ) : (
-      <Play className="w-6 h-6 ml-0.5 fill-current" aria-hidden="true" />
-    )
-  }
-  if (node.kind === "exercise") {
-    return node.state === "completed" ? (
-      <Check className="w-7 h-7 stroke-[3]" aria-hidden="true" />
-    ) : (
-      <FlaskConical className="w-6 h-6" aria-hidden="true" />
-    )
-  }
-  return node.state === "completed" ? (
-    <Check className="w-7 h-7 stroke-[3]" aria-hidden="true" />
-  ) : (
-    <ClipboardCheck className="w-6 h-6" aria-hidden="true" />
-  )
+function NodeIcon({ node }: { node: LearningPathNode }) {
+  if (node.state === "locked") return <Lock className="size-5" aria-hidden="true" />
+  if (node.kind === "milestone") return <Trophy className="size-6" aria-hidden="true" />
+  if (node.state === "completed") return <Check className="size-6 stroke-[2.5]" aria-hidden="true" />
+  if (node.kind === "exercise") return <FlaskConical className="size-6" aria-hidden="true" />
+  if (node.kind === "quiz") return <ClipboardCheck className="size-6" aria-hidden="true" />
+  return <Play className="ml-0.5 size-5 fill-current" aria-hidden="true" />
 }
 
-function getNodeSurfaceClasses(node: LearningPathNode, isOpen: boolean): string {
-  const ring = isOpen ? "ring-4 ring-[#9ACD32]/40 ring-offset-2 ring-offset-[#060010]" : ""
-  if (node.state === "completed") {
-    return `bg-[#9ACD32] text-[#0A0E04] shadow-[0_6px_0_#5F8418] hover:bg-[#a6d93f] active:translate-y-[3px] active:shadow-[0_3px_0_#5F8418] ${ring}`
-  }
-  if (node.state === "current") {
-    return `bg-[#9ACD32] text-[#0A0E04] shadow-[0_6px_0_#5F8418,0_0_24px_rgba(154,205,50,0.35)] ring-4 ring-[#9ACD32]/35 ring-offset-4 ring-offset-[#060010] hover:bg-[#a6d93f] active:translate-y-[3px] active:shadow-[0_3px_0_#5F8418]`
-  }
-  if (node.state === "available") {
-    return `bg-[#1B2413] text-[#C6EB71] border-2 border-[#9ACD32]/65 shadow-[0_6px_0_#3A5212] hover:bg-[#233018] active:translate-y-[3px] active:shadow-[0_3px_0_#3A5212] ${ring}`
-  }
-  return `bg-zinc-900 text-zinc-500 border-2 border-zinc-800 shadow-[0_6px_0_#0A0A0D] hover:bg-zinc-850 hover:text-zinc-400 active:translate-y-[3px] active:shadow-[0_3px_0_#0A0A0D] ${ring}`
-}
-
-function getEtchedCodeColors(state: LearningPathNode["state"]): {
-  text: string
-  line: string
-} {
-  if (state === "current") {
-    return { text: "text-[#9ACD32]", line: "bg-[#9ACD32]/75" }
-  }
-  if (state === "completed") {
-    return { text: "text-[#9ACD32]/65", line: "bg-[#9ACD32]/35" }
-  }
-  if (state === "available") {
-    return { text: "text-zinc-400/80", line: "bg-zinc-600/50" }
-  }
-  return { text: "text-zinc-600/75", line: "bg-zinc-800/75" }
+const NODE_SURFACES: Record<LearningPathNode["state"], string> = {
+  completed: "bg-[#24331a] text-[#b9e35c] hover:bg-[#2e4120]",
+  current: "bg-[#9ACD32] text-[#0A0E04] hover:bg-[#aede46]",
+  available: "bg-[#1b1726] text-zinc-100 ring-1 ring-inset ring-white/20 hover:bg-[#272137] hover:ring-white/40",
+  locked: "bg-[#110d1b] text-zinc-500 ring-1 ring-inset ring-white/10 hover:text-zinc-300",
 }
 
 function UnitConnectorSvg({ nodes }: { nodes: LearningPathNode[] }) {
@@ -119,7 +61,7 @@ function UnitConnectorSvg({ nodes }: { nodes: LearningPathNode[] }) {
     <svg
       aria-hidden="true"
       viewBox={`0 0 ${SVG_WIDTH} ${height}`}
-      className="hidden sm:block pointer-events-none absolute top-[98px] left-1/2 -translate-x-1/2 w-[280px] overflow-visible"
+      className="pointer-events-none absolute left-1/2 top-16 hidden w-[280px] -translate-x-1/2 overflow-visible sm:block"
       style={{ height: `${height}px` }}
       preserveAspectRatio="none"
     >
@@ -130,64 +72,143 @@ function UnitConnectorSvg({ nodes }: { nodes: LearningPathNode[] }) {
         const x2 = SVG_HALF_WIDTH + toNode.offsetPx
         const y2 = (idx + 1) * NODE_ROW_HEIGHT
         const midY = (y1 + y2) / 2
-        const cleared = fromNode.state === "completed"
+        const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`
 
         return (
-          <path
-            key={`${fromNode.id}-${toNode.id}`}
-            d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
-            fill="none"
-            stroke={cleared ? "rgba(154, 205, 50, 0.55)" : "rgba(63, 63, 70, 0.65)"}
-            strokeWidth={cleared ? 4 : 3}
-            strokeDasharray={cleared ? undefined : "6 8"}
-            strokeLinecap="round"
-          />
+          <g key={`${fromNode.id}-${toNode.id}`} fill="none" strokeWidth={3} strokeLinecap="round">
+            <path d={d} stroke="#2a2536" />
+            {fromNode.state === "completed" && (
+              <path d={d} stroke="#9ACD32" />
+            )}
+          </g>
         )
       })}
     </svg>
   )
 }
 
-function ActiveTargetCallout({
-  label,
-  studentProfile,
-}: {
-  label: string
-  studentProfile?: LearningPathStudentProfile
-}) {
-  if (studentProfile?.isAuthenticated) {
-    const initial = (studentProfile.displayName || "S").trim().charAt(0).toUpperCase() || "S"
-    return (
-      <div
-        aria-hidden="true"
-        className="absolute top-[-46px] left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full bg-[#090612] border border-[#9ACD32]/85 pl-1 pr-3 py-1 shadow-[0_6px_18px_rgba(154,205,50,0.28)] whitespace-nowrap pointer-events-none z-20 animate-bounce motion-reduce:animate-none"
-      >
-        {studentProfile.avatarUrl ? (
-          <img
-            src={studentProfile.avatarUrl}
-            alt=""
-            className="w-7 h-7 rounded-full object-cover ring-1 ring-[#9ACD32] shrink-0"
-          />
-        ) : (
-          <span className="w-7 h-7 rounded-full bg-zinc-900 border border-[#9ACD32]/70 text-[#9ACD32] text-xs font-bold flex items-center justify-center shrink-0">
-            {initial}
-          </span>
+function StudentBadge({ profile }: { profile: LearningPathStudentProfile }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute -bottom-1 -right-1 flex size-7 items-center justify-center overflow-hidden rounded-full border-2 border-[#060010] bg-zinc-800 text-xs font-semibold text-white"
+    >
+      {profile.avatarUrl ? (
+        <img src={profile.avatarUrl} alt="" className="size-full object-cover" />
+      ) : (
+        (profile.displayName || "S").trim().charAt(0).toUpperCase() || "S"
+      )}
+    </span>
+  )
+}
+
+function NodeLabel({ node }: { node: LearningPathNode }) {
+  const isLocked = node.state === "locked"
+  const isCurrent = node.state === "current"
+  const text = (
+    <>
+      {isCurrent && <span className="mb-0.5 block text-sm font-medium text-[#9ACD32]">Up next</span>}
+      <span
+        className={cn(
+          "line-clamp-2 leading-snug transition-colors duration-200",
+          isCurrent ? "text-lg font-semibold text-white" : "text-base font-medium",
+          !isCurrent && (isLocked ? "text-zinc-400" : "text-zinc-100 group-hover/label:text-white")
         )}
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[#9ACD32]">
-          {label}
-        </span>
-        <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#090612] border-r border-b border-[#9ACD32]/85" />
-      </div>
-    )
-  }
+      >
+        {node.title}
+      </span>
+      <span className="mt-0.5 block text-sm text-zinc-400">{node.subtitle}</span>
+    </>
+  )
+  // Always on the right: the building stands on the left
+  const className =
+    "group/label min-w-0 flex-1 sm:absolute sm:left-[calc(50%_+_var(--node-offset)_+_54px)] sm:right-0 sm:top-1/2 sm:-translate-y-1/2"
+
+  // The round button is the keyboard target; the text is a larger area to click or tap
+  return isLocked ? (
+    <div className={className}>{text}</div>
+  ) : (
+    <Link href={node.href} tabIndex={-1} className={className}>
+      {text}
+    </Link>
+  )
+}
+
+function StageHeader({ unit }: { unit: LearningPathUnit }) {
+  const pct = unit.lessonCount > 0 ? Math.round((unit.completedLessonCount / unit.lessonCount) * 100) : 0
+  const isActive = unit.isActiveUnit && unit.unlocked
 
   return (
     <div
-      aria-hidden="true"
-      className="absolute top-[-36px] left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090612] border border-[#9ACD32]/70 text-[#9ACD32] text-[10px] font-bold uppercase tracking-widest shadow-lg whitespace-nowrap pointer-events-none z-20 animate-bounce motion-reduce:animate-none"
+      className={cn(
+        ENTER,
+        "overflow-hidden rounded-2xl border bg-[#0e0a18] sm:flex",
+        isActive ? "border-[#9ACD32]/40" : "border-white/10"
+      )}
     >
-      {label}
-      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#090612] border-r border-b border-[#9ACD32]/70" />
+      <div className="aspect-video shrink-0 overflow-hidden bg-[#171223] sm:aspect-auto sm:w-64 lg:w-80">
+        <img
+          src={getMediaUrl(unit.coverImage)}
+          alt=""
+          className={cn("size-full object-cover", !unit.unlocked && "opacity-40 grayscale")}
+        />
+      </div>
+
+      <div className="min-w-0 flex-1 p-5 sm:p-6">
+        <p className="flex items-center gap-1.5 text-sm text-zinc-400">
+          Stage {unit.orderIndex}
+          {unit.completed && (
+            <span className="inline-flex items-center gap-1 text-[#9ACD32]">
+              <Check className="size-4" aria-hidden="true" />
+              Complete
+            </span>
+          )}
+          {!unit.unlocked && (
+            <span className="inline-flex items-center gap-1">
+              <Lock className="size-3.5" aria-hidden="true" />
+              Locked
+            </span>
+          )}
+        </p>
+        <h2
+          id={`unit-heading-${unit.moduleId}`}
+          className="mt-1 text-xl font-semibold leading-tight text-white text-balance sm:text-2xl"
+        >
+          {unit.title}
+        </h2>
+
+        {unit.unlocked ? (
+          <div
+            role="progressbar"
+            aria-label={`Stage ${unit.orderIndex} lessons`}
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10"
+          >
+            <div
+              className="h-full origin-left rounded-full bg-[#9ACD32] transition-transform duration-700 ease-out motion-reduce:transition-none"
+              style={{ transform: `scaleX(${pct / 100})` }}
+            />
+          </div>
+        ) : (
+          unit.lockReason && <p className="mt-2 text-sm leading-relaxed text-zinc-300">{unit.lockReason}</p>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <p className="text-sm tabular-nums text-zinc-400">
+            {unit.completedLessonCount} of {unit.lessonCount} lessons
+            {unit.durationMinutes > 0 ? `, ${unit.durationMinutes} min` : ""}
+          </p>
+          <Link
+            href={unit.guidebookHref}
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-zinc-200 underline-offset-4 transition-colors hover:text-[#9ACD32] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]"
+          >
+            <BookOpen className="size-4" aria-hidden="true" />
+            {unit.completed ? "Review stage" : "Stage guide"}
+          </Link>
+        </div>
+      </div>
     </div>
   )
 }
@@ -268,299 +289,155 @@ export function LearningPathCanvas({
 
   if (units.length === 0) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-10 text-center space-y-3">
-        <BookOpen className="w-8 h-8 text-zinc-500 mx-auto" aria-hidden="true" />
-        <p className="text-sm font-semibold text-white">No modules published yet</p>
-        <p className="text-xs text-zinc-400">
-          This course curriculum is still being prepared. Check back soon or explore other courses.
+      <div className="rounded-2xl border border-white/10 bg-[#0e0a18] p-10 text-center">
+        <p className="text-lg font-semibold text-white">No lessons published yet</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-zinc-400">
+          This course is still being prepared. Check back soon, or look at the other courses.
         </p>
         <Link
           href="/courses"
-          className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-bold bg-[#9ACD32] text-[#0A0E04] hover:bg-[#a6d93f] transition-colors cursor-pointer"
+          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#9ACD32] px-5 text-sm font-semibold text-[#0A0E04] transition-colors hover:bg-[#aede46]"
         >
-          Browse Courses
+          Browse courses
         </Link>
       </div>
     )
   }
 
   return (
-    <div className="space-y-12 pb-28 lg:pb-16">
-      {units.map((unit) => {
-        const isActive = unit.isActiveUnit && unit.unlocked
-        const isCleared = unit.completed
-        const watermark = extractStageWatermark(unit.title, unit.orderIndex)
+    <div className="space-y-14 pb-28 lg:pb-16">
+      {units.map((unit) => (
+        <section key={unit.moduleId} aria-labelledby={`unit-heading-${unit.moduleId}`}>
+          <StageHeader unit={unit} />
 
-        const bannerClasses = isActive
-          ? "bg-[#9ACD32] text-[#0A0E04] border border-[#b4e052] border-b-4 border-b-[#5F8418]"
-          : isCleared
-          ? "bg-[#101C11] text-white border border-[#9ACD32]/40 border-b-4 border-b-[#3C5613]"
-          : "bg-zinc-900/80 text-zinc-100 border border-zinc-800 border-b-4 border-b-zinc-950"
+          <StageBuilding
+            unit={unit}
+            highlightedNodeId={pinnedNodeId ?? hoveredNodeId}
+            className="mt-6 grid grid-cols-[1fr_1fr] items-center gap-5 md:hidden"
+          />
 
-        const guideClasses = isActive
-          ? "border-[#0A0E04]/25 bg-[#0A0E04]/10 text-[#0A0E04] hover:bg-[#0A0E04]/20"
-          : isCleared
-          ? "border-[#9ACD32]/40 bg-[#9ACD32]/10 text-[#9ACD32] hover:bg-[#9ACD32]/20"
-          : "border-zinc-700 bg-zinc-950/60 text-zinc-200 hover:bg-zinc-800"
-
-        return (
-          <section
-            key={unit.moduleId}
-            aria-labelledby={`unit-heading-${unit.moduleId}`}
-            className="space-y-4"
-          >
-            <div className={`rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg ${bannerClasses}`}>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full font-mono ${
-                      isActive
-                        ? "bg-[#0A0E04]/15 text-[#0A0E04]"
-                        : isCleared
-                        ? "bg-[#9ACD32]/20 text-[#9ACD32]"
-                        : "bg-zinc-800 text-zinc-300"
-                    }`}
-                  >
-                    {unit.unitLabel}
-                    {isActive ? " · Active" : ""}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={`text-[10px] font-mono font-semibold tracking-widest ${
-                      isActive ? "text-[#192408]/80" : "text-zinc-500"
-                    }`}
-                  >
-                    EL +{watermark.num}.00
-                  </span>
-                  {isCleared && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#9ACD32]">
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      Cleared
-                    </span>
-                  )}
-                  {!unit.unlocked && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      <Lock className="w-3 h-3" aria-hidden="true" />
-                      Locked
-                    </span>
-                  )}
-                </div>
-                <h2
-                  id={`unit-heading-${unit.moduleId}`}
-                  className="text-lg sm:text-xl font-bold leading-tight"
-                >
-                  {unit.title}
-                </h2>
-                <p
-                  className={`text-xs ${
-                    isActive ? "text-[#192408]" : "text-zinc-400"
-                  }`}
-                >
-                  {unit.completedLessonCount}/{unit.lessonCount} lessons
-                  {unit.durationMinutes > 0 ? ` · ${unit.durationMinutes} min` : ""}
-                  {!unit.unlocked && unit.lockReason ? ` · ${unit.lockReason}` : ""}
-                </p>
-              </div>
-
-              <Link
-                href={unit.guidebookHref}
-                className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border text-xs font-bold uppercase tracking-wider shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${guideClasses}`}
-              >
-                <BookOpen className="w-4 h-4" aria-hidden="true" />
-                <span>{isCleared ? "Review" : isActive ? "Guidebook" : "Stage Info"}</span>
-              </Link>
+          <div className="relative mt-6 md:min-h-[460px]">
+            <div className="absolute inset-y-0 left-0 hidden w-60 md:block">
+              <StageBuilding
+                unit={unit}
+                highlightedNodeId={pinnedNodeId ?? hoveredNodeId}
+                className="sticky top-24 space-y-3 pt-4"
+              />
             </div>
+            <UnitConnectorSvg nodes={unit.nodes} />
+            {/* Phones get a straight line on the left instead of the curve */}
+            <div aria-hidden="true" className="absolute bottom-12 left-8 top-12 w-0.5 -translate-x-1/2 bg-[#2a2536] sm:hidden" />
 
-            <div className="relative flex flex-col items-center py-4">
-              {/* Layer 1: Giant ghost architectural watermark, clipped independently so side hover cards never clip */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden flex flex-col items-center justify-center"
-              >
-                <span
-                  className="text-[128px] sm:text-[184px] font-black font-mono leading-none tracking-tighter text-white/[0.025]"
-                  style={{ WebkitTextStroke: "1px rgba(255,255,255,0.055)" }}
+            {unit.nodes.map((node, index) => {
+              const isPinned = pinnedNodeId === node.id
+              const isOpen = isPinned || hoveredNodeId === node.id
+              const isCurrent = node.state === "current"
+              const side = getPopoverSide(node.offsetPx)
+
+              return (
+                <div
+                  key={node.id}
+                  id={isCurrent ? "active-path-node" : undefined}
+                  className={cn(ENTER, "relative scroll-mt-28", isOpen ? "z-30" : "z-10")}
+                  style={
+                    {
+                      "--node-offset": `${node.offsetPx}px`,
+                      animationDelay: `${Math.min(index + 1, 8) * 60}ms`,
+                    } as React.CSSProperties
+                  }
                 >
-                  {watermark.num}
-                </span>
-                <span className="-mt-4 text-[34px] sm:text-[60px] font-extrabold uppercase tracking-[0.24em] text-white/[0.03] whitespace-nowrap">
-                  {watermark.word}
-                </span>
-              </div>
+                  <div className="relative flex min-h-24 items-center gap-5 sm:h-32 sm:justify-center">
+                    <div className="relative z-10 shrink-0 sm:translate-x-[var(--node-offset)]">
+                      {isCurrent && (
+                        <motion.span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 rounded-full bg-[#9ACD32] motion-reduce:hidden"
+                          animate={{ scale: [1, 1.45], opacity: [0.35, 0] }}
+                          transition={{ duration: 2.2, repeat: Infinity, ease: "easeOut" }}
+                        />
+                      )}
 
-              {/* Layer 2: Margin elevation axis lines and drafting ticks */}
-              <div
-                aria-hidden="true"
-                className="hidden sm:flex pointer-events-none select-none absolute inset-y-6 inset-x-0 z-0 justify-between"
-              >
-                <div className="relative flex flex-col items-center justify-between pl-1">
-                  <span className="text-[11px] font-mono leading-none text-zinc-600/70">+</span>
-                  <div className="flex-1 w-px my-2 bg-gradient-to-b from-transparent via-zinc-700/40 to-transparent" />
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-mono tracking-widest text-zinc-600/75 whitespace-nowrap">
-                    EL +{watermark.num}.00
-                  </span>
-                  <span className="text-[11px] font-mono leading-none text-zinc-600/70">+</span>
-                </div>
-
-                <div className="relative flex flex-col items-center justify-between pr-1">
-                  <span className="text-[11px] font-mono leading-none text-zinc-600/70">+</span>
-                  <div className="flex-1 relative w-px my-2 bg-gradient-to-b from-transparent via-zinc-700/40 to-transparent">
-                    <span className="absolute right-0 top-[25%] w-2.5 h-px bg-zinc-700/45" />
-                    <span className="absolute right-0 top-[50%] w-2.5 h-px bg-zinc-700/45" />
-                    <span className="absolute right-0 top-[75%] w-2.5 h-px bg-zinc-700/45" />
-                  </div>
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono tracking-widest text-zinc-600/75 whitespace-nowrap">
-                    {String(unit.lessonCount).padStart(2, "0")} LESSONS
-                  </span>
-                  <span className="text-[11px] font-mono leading-none text-zinc-600/70">+</span>
-                </div>
-              </div>
-
-              <UnitConnectorSvg nodes={unit.nodes} />
-
-              <div className="relative flex flex-col items-center w-full">
-                {unit.nodes.map((node) => {
-                  const isPinned = pinnedNodeId === node.id
-                  const isDesktopOpen = isPinned || hoveredNodeId === node.id
-                  const isMilestone = node.kind === "milestone"
-                  const isCurrent = node.state === "current"
-                  const isAvatarTarget = node.id === avatarTargetNodeId
-                  const calloutLabel = courseCompleted && !isCurrent ? "Cleared" : "Start"
-                  const side = getPopoverSide(node.offsetPx)
-                  const codeColors = getEtchedCodeColors(node.state)
-                  const sizeClasses = isMilestone
-                    ? "w-[74px] h-[74px] rounded-2xl"
-                    : "w-[68px] h-[68px] rounded-full"
-
-                  return (
-                    <div
-                      key={node.id}
-                      id={isCurrent ? "active-path-node" : undefined}
-                      className={`relative flex flex-col items-center w-full min-h-[152px] pt-12 justify-start scroll-mt-28 ${
-                        isDesktopOpen ? "z-30" : "z-10"
-                      }`}
-                    >
-                      <div
-                        className="relative flex flex-col items-center translate-x-[calc(var(--node-offset)*0.68)] sm:translate-x-[var(--node-offset)] transition-transform duration-200 motion-reduce:transition-none"
-                        style={{ "--node-offset": `${node.offsetPx}px` } as React.CSSProperties}
-                      >
-                        <div className="relative flex items-center justify-center">
-                          {/* Layer 3: Active studio key-light spotlight glow */}
-                          {isAvatarTarget && (
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[240px] h-[240px] rounded-full bg-[radial-gradient(circle,rgba(154,205,50,0.16)_0%,rgba(154,205,50,0.04)_44%,transparent_72%)] blur-xl -z-10"
-                            />
-                          )}
-
-                          {/* Layer 4: Etched architectural index code on the opposite side of hover card */}
-                          {!isMilestone && (
-                            <div
-                              aria-hidden="true"
-                              className={`pointer-events-none select-none absolute top-1/2 -translate-y-1/2 flex items-center gap-1.5 ${
-                                side === "right"
-                                  ? "right-[calc(100%+10px)] flex-row"
-                                  : "left-[calc(100%+10px)] flex-row-reverse"
-                              }`}
-                            >
-                              <span
-                                className={`text-[10px] font-mono font-semibold tracking-widest whitespace-nowrap ${codeColors.text}`}
-                              >
-                                {node.nodeCode}
-                              </span>
-                              <span className={`w-2.5 h-px shrink-0 ${codeColors.line}`} />
-                            </div>
-                          )}
-
-                          {isAvatarTarget && !isDesktopOpen && (
-                            <ActiveTargetCallout
-                              label={calloutLabel}
-                              studentProfile={studentProfile}
-                            />
-                          )}
-
-                          <button
-                            type="button"
-                            data-node-trigger={node.id}
-                            onPointerDown={(e) => {
-                              lastPointerTypeRef.current = e.pointerType || "mouse"
-                            }}
-                            onPointerEnter={(e) => {
-                              if (e.pointerType === "mouse") scheduleOpen(node.id)
-                            }}
-                            onPointerLeave={(e) => {
-                              if (e.pointerType === "mouse") scheduleClose(node.id)
-                            }}
-                            onFocus={() => setHoveredNodeId(node.id)}
-                            onBlur={(e) => {
-                              const next = e.relatedTarget as HTMLElement | null
-                              if (!next?.closest(`#popover-desktop-${node.id}`)) {
-                                scheduleClose(node.id)
-                              }
-                            }}
-                            onClick={() => {
-                              if (
-                                node.state !== "locked" &&
-                                lastPointerTypeRef.current === "mouse"
-                              ) {
-                                router.push(node.href)
-                                return
-                              }
-                              setPinnedNodeId((prev) => (prev === node.id ? null : node.id))
-                            }}
-                            aria-expanded={isDesktopOpen}
-                            aria-controls={isDesktopOpen ? `popover-desktop-${node.id}` : undefined}
-                            aria-label={`${node.title} (${node.state})`}
-                            className={`flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-[#060010] motion-reduce:transition-none ${sizeClasses} ${getNodeSurfaceClasses(node, isDesktopOpen)}`}
-                          >
-                            {renderNodeIcon(node)}
-                          </button>
-
-                          {isDesktopOpen && (
-                            <div className="hidden md:block">
-                              <PathNodePopover
-                                id={`popover-desktop-${node.id}`}
-                                node={node}
-                                slug={slug}
-                                hasAccess={hasAccess}
-                                side={side}
-                                isPinned={isPinned}
-                                onClose={closePopover}
-                                onPointerEnter={cancelClose}
-                                onPointerLeave={() => scheduleClose(node.id)}
-                              />
-                            </div>
-                          )}
-                        </div>
-
-                        {isCurrent && !isDesktopOpen && (
-                          <span className="mt-2 max-w-[180px] text-center text-[11px] font-semibold text-zinc-200 leading-tight line-clamp-2">
-                            {node.title}
-                          </span>
+                      <button
+                        type="button"
+                        data-node-trigger={node.id}
+                        onPointerDown={(e) => {
+                          lastPointerTypeRef.current = e.pointerType || "mouse"
+                        }}
+                        onPointerEnter={(e) => {
+                          if (e.pointerType === "mouse") scheduleOpen(node.id)
+                        }}
+                        onPointerLeave={(e) => {
+                          if (e.pointerType === "mouse") scheduleClose(node.id)
+                        }}
+                        onFocus={() => setHoveredNodeId(node.id)}
+                        onBlur={(e) => {
+                          const next = e.relatedTarget as HTMLElement | null
+                          if (!next?.closest(`#popover-desktop-${node.id}`)) {
+                            scheduleClose(node.id)
+                          }
+                        }}
+                        onClick={() => {
+                          if (node.state !== "locked" && lastPointerTypeRef.current === "mouse") {
+                            router.push(node.href)
+                            return
+                          }
+                          setPinnedNodeId((prev) => (prev === node.id ? null : node.id))
+                        }}
+                        aria-expanded={isOpen}
+                        aria-controls={isOpen ? `popover-desktop-${node.id}` : undefined}
+                        aria-label={`${node.title} (${node.state})`}
+                        className={cn(
+                          "relative flex size-16 cursor-pointer items-center justify-center transition duration-200 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none",
+                          node.kind === "milestone" ? "rounded-2xl" : "rounded-full",
+                          NODE_SURFACES[node.state]
                         )}
-                      </div>
+                      >
+                        <NodeIcon node={node} />
+                      </button>
 
-                      {isPinned && (
-                        <div className="md:hidden relative z-30 flex justify-center w-full pb-2">
+                      {node.id === avatarTargetNodeId && studentProfile?.isAuthenticated && (
+                        <StudentBadge profile={studentProfile} />
+                      )}
+
+                      {isOpen && (
+                        <div className="hidden md:block">
                           <PathNodePopover
-                            id={`popover-mobile-${node.id}`}
+                            id={`popover-desktop-${node.id}`}
                             node={node}
                             slug={slug}
                             hasAccess={hasAccess}
                             side={side}
-                            isPinned={true}
+                            isPinned={isPinned}
                             onClose={closePopover}
+                            onPointerEnter={cancelClose}
+                            onPointerLeave={() => scheduleClose(node.id)}
                           />
                         </div>
                       )}
                     </div>
-                  )
-                })}
-              </div>
-            </div>
-          </section>
-        )
-      })}
+
+                    <NodeLabel node={node} />
+                  </div>
+
+                  {isPinned && (
+                    <div className="relative z-30 flex justify-center pb-4 md:hidden">
+                      <PathNodePopover
+                        id={`popover-mobile-${node.id}`}
+                        node={node}
+                        slug={slug}
+                        hasAccess={hasAccess}
+                        side={side}
+                        isPinned
+                        onClose={closePopover}
+                      />
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }

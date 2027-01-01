@@ -59,7 +59,7 @@ function buildNavItems(
     },
     {
       id: "account",
-      label: isAuthenticated ? "Account" : "Sign In",
+      label: isAuthenticated ? "Account" : "Sign in",
       href: isAuthenticated ? "/account" : `/login?next=/courses/${slug}/modules`,
       icon: User,
     },
@@ -79,7 +79,7 @@ export function LearningPathLeftRail({
   return (
     <aside
       aria-label="Course navigation"
-      className="hidden lg:flex flex-col justify-between w-[232px] shrink-0 sticky top-0 h-screen border-r border-zinc-800/80 bg-[#090612] px-4 py-6 z-20"
+      className="hidden lg:flex flex-col justify-between w-[232px] shrink-0 sticky top-0 h-screen border-r border-white/10 bg-[#090612] px-3 py-6 z-20"
     >
       <div className="space-y-8">
         <Link
@@ -94,7 +94,7 @@ export function LearningPathLeftRail({
           />
         </Link>
 
-        <nav className="flex flex-col gap-1.5" aria-label="Learning path links">
+        <nav className="flex flex-col gap-1" aria-label="Learning path links">
           {items.map((item) => {
             const Icon = item.icon
             return (
@@ -102,13 +102,13 @@ export function LearningPathLeftRail({
                 key={item.id}
                 href={item.href}
                 aria-current={item.active ? "page" : undefined}
-                className={`flex items-center gap-3.5 min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090612] ${
+                className={`flex items-center gap-3 min-h-11 px-3 rounded-xl text-[15px] font-medium transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090612] ${
                   item.active
-                    ? "bg-[#9ACD32]/12 border-[#9ACD32]/45 text-[#9ACD32]"
-                    : "border-transparent text-zinc-300 hover:bg-zinc-900/90 hover:border-zinc-800 hover:text-white"
+                    ? "bg-white/[0.07] text-white"
+                    : "text-zinc-400 hover:bg-white/[0.04] hover:text-white"
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <Icon className={`size-5 shrink-0 ${item.active ? "text-[#9ACD32]" : ""}`} aria-hidden="true" />
                 <span>{item.label}</span>
               </Link>
             )
@@ -116,13 +116,13 @@ export function LearningPathLeftRail({
         </nav>
       </div>
 
-      <div className="border-t border-zinc-800/80 pt-4 space-y-3">
+      <div className="border-t border-white/10 pt-4 space-y-4">
         <div className="flex items-center gap-3 px-2">
           {avatarUrl ? (
             <img
               src={avatarUrl}
               alt={displayName}
-              className="w-9 h-9 rounded-full object-cover border border-[#9ACD32]/60 shrink-0"
+              className="w-9 h-9 rounded-full object-cover shrink-0"
             />
           ) : (
             <div
@@ -133,21 +133,23 @@ export function LearningPathLeftRail({
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-white truncate">
-              {isAuthenticated ? displayName : "Guest Preview"}
+            <p className="text-sm font-medium text-white truncate">
+              {isAuthenticated ? displayName : "Guest"}
             </p>
-            <p className="text-[11px] text-zinc-400 truncate">
-              {isAuthenticated ? (isAdmin ? "Studio Admin" : "ArchViz Student") : "Sign in to save XP"}
+            <p className="text-sm text-zinc-400 truncate">
+              {isAuthenticated ? (isAdmin ? "Admin" : "Student") : "Not signed in"}
             </p>
           </div>
         </div>
 
-        <Link
-          href={isAuthenticated ? `/courses/${slug}` : `/login?next=/courses/${slug}/modules`}
-          className="flex items-center justify-center w-full min-h-[40px] px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider border border-zinc-700 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090612]"
-        >
-          {isAuthenticated ? "Back to Course" : "Sign In"}
-        </Link>
+        {!isAuthenticated && (
+          <Link
+            href={`/login?next=/courses/${slug}/modules`}
+            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-white/20 px-3 text-sm font-semibold text-white transition-colors hover:border-white/40 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]"
+          >
+            Sign in
+          </Link>
+        )}
       </div>
     </aside>
   )
@@ -163,7 +165,7 @@ export function LearningPathMobileBottomNav({
   return (
     <nav
       aria-label="Mobile course navigation"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-800/90 bg-[#090612]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#090612]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-5">
         {items.map((item) => {
@@ -173,7 +175,7 @@ export function LearningPathMobileBottomNav({
               key={item.id}
               href={item.href}
               aria-current={item.active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 min-h-[58px] px-1 text-[10px] font-semibold uppercase tracking-wide transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9ACD32] ${
+              className={`flex flex-col items-center justify-center gap-1 min-h-[58px] text-[11px] font-medium transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9ACD32] ${
                 item.active ? "text-[#9ACD32]" : "text-zinc-400 hover:text-white"
               }`}
             >
