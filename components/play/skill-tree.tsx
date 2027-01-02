@@ -16,15 +16,15 @@ import {
 import { queryKeys } from "@/lib/react-query/query-keys"
 import { cn } from "@/lib/utils"
 import { cardClass } from "./play-config"
-import { LoadingBlock, Notice, SignInNotice } from "./play-ui"
+import { LoadingBlock, Notice } from "./play-ui"
 
-function useSkillTree(courseId?: string) {
+function useSkillTree(courseId?: string, enabled = true) {
   const { user, loading } = useAuth()
   return useQuery({
     queryKey: queryKeys.play.skillTree(user?.id ?? "none", courseId),
     queryFn: () =>
       fetchJson<{ courses: SkillTreeCourse[] }>(`/api/skill-tree${courseId ? `?courseId=${courseId}` : ""}`),
-    enabled: !loading,
+    enabled: !loading && Boolean(user) && enabled,
   })
 }
 
@@ -245,7 +245,6 @@ function Branch({ node, depth = 0 }: { node: SkillTreeNode; depth?: number }) {
 }
 
 export function SkillTree() {
-  const { user } = useAuth()
   const { data, isLoading, error } = useSkillTree()
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (isLoading || !data) return <LoadingBlock className="h-96" />
@@ -257,7 +256,6 @@ export function SkillTree() {
   const singles = roots.filter((r) => r.children.length === 0)
   return (
     <div className="grid gap-10">
-      {!user && <SignInNotice>This is a preview. Your progress and files show up after you sign in.</SignInNotice>}
       {trees.length > 0 && (
         <ul className="grid gap-10">
           {trees.map((node) => (
@@ -281,8 +279,9 @@ export function SkillTree() {
 }
 
 /** Files for one course, shown under its learning path. Renders nothing when there are none. */
-export function LootVault({ courseId }: { courseId: string }) {
-  const { data } = useSkillTree(courseId)
+export function LootVault({ courseId, enabled = true }: { courseId: string; enabled?: boolean }) {
+  const { data } = useSkillTree(courseId, enabled)
+  if (!enabled) return null
   const chapters = (data?.courses[0]?.modules ?? []).filter((m) => m.loot.length > 0)
   if (chapters.length === 0) return null
   return (
