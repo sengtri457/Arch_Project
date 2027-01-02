@@ -4,16 +4,15 @@ import { describe, expect, it } from "vitest"
 import { isBot, isTrackedPath, parseSiteEvents } from "@/lib/analytics/events"
 import { evaluateBadges } from "@/lib/gamification/badges"
 import {
-  ARCADE_SOFTWARE,
   comboFromKeyPress,
   combosMatch,
-  DRILL_LENGTH,
-  getShortcut,
+  DEFAULT_ARCADE_CONFIG,
+  getPlayableConfig,
   gradeDrill,
-  isArcadeSoftware,
+  parseArcadeConfig,
+  parseCombo,
   pickChoices,
   pickDrill,
-  SHORTCUTS,
 } from "@/lib/gamification/hotkeys"
 import { buildWeeklyJam, formatTimeLeft, getJamPhase, isWeeklyJamId, nextWeekendStart, parseJamInput, WEEKLY_BRIEFS } from "@/lib/gamification/jams"
 import { buildPortfolioQuest, HANDLE_REGEX, isOwnUpload } from "@/lib/gamification/portfolio"
@@ -24,8 +23,7 @@ const press = (key: string, code: string, mods: Partial<Record<"ctrlKey" | "meta
 
 describe("Hotkey Arcade", () => {
   it("has unique ids and combos per program, and no combo the browser reserves", () => {
-    for (const { id } of ARCADE_SOFTWARE) {
-      const list = SHORTCUTS[id]
+    for (const { shortcuts: list } of DEFAULT_ARCADE_CONFIG.software) {
       expect(new Set(list.map((s) => s.id)).size).toBe(list.length)
       expect(new Set(list.map((s) => s.combo)).size).toBe(list.length)
       for (const s of list) expect(["Ctrl+N", "Ctrl+T", "Ctrl+W"]).not.toContain(s.combo)
@@ -44,25 +42,71 @@ describe("Hotkey Arcade", () => {
   })
 
   it("picks distinct shortcuts and always offers the right answer", () => {
-    for (const { id } of ARCADE_SOFTWARE) {
-      const drill = pickDrill(id)
-      expect(new Set(drill).size).toBe(DRILL_LENGTH)
-      for (const shortcutId of drill) {
-        const choices = pickChoices(id, shortcutId)
+    for (const { shortcuts } of DEFAULT_ARCADE_CONFIG.software) {
+      const drill = pickDrill(shortcuts, 10)
+      expect(new Set(drill.map((s) => s.id)).size).toBe(10)
+      for (const { combo } of drill) {
+        const choices = pickChoices(shortcuts, combo)
         expect(new Set(choices).size).toBe(4)
-        expect(choices).toContain(getShortcut(id, shortcutId)!.combo)
+        expect(choices).toContain(combo)
       }
     }
   })
 
   it("grades answers and gives no speed bonus for wrong ones", () => {
-    const ids = pickDrill("sketchup")
-    const right = ids.map((id) => getShortcut("sketchup", id)!.combo)
-    expect(gradeDrill("sketchup", ids, right, 30_000)).toMatchObject({ correct: 10, score: 1300, passed: true })
-    expect(gradeDrill("sketchup", ids, right, 90_000).score).toBe(1000)
-    expect(gradeDrill("sketchup", ids, [], 0)).toMatchObject({ correct: 0, score: 0, passed: false })
-    expect(gradeDrill("sketchup", ids, [...right.slice(0, 7), 1, null, {}], 60_000)).toMatchObject({ correct: 7, passed: false })
-    expect(isArcadeSoftware("toString")).toBe(false)
+    const drill = pickDrill(DEFAULT_ARCADE_CONFIG.software[0].shortcuts, 10)
+    const right = drill.map((s) => s.combo)
+    expect(gradeDrill(drill, right, 30_000, 80)).toMatchObject({ correct: 10, score: 1300, passed: true })
+    expect(gradeDrill(drill, right, 90_000, 80).score).toBe(1000)
+    expect(gradeDrill(drill, [], 0, 80)).toMatchObject({ correct: 0, score: 0, passed: false })
+    const seven = [...right.slice(0, 7), 1, null, {}]
+    expect(gradeDrill(drill, seven, 60_000, 80)).toMatchObject({ correct: 7, passed: false })
+    expect(gradeDrill(drill, seven, 60_000, 70).passed).toBe(true)
+  })
+
+  it("reads number and symbol keys by their place on the keyboard", () => {
+    expect(press("!", "Digit1", { shiftKey: true })).toBe("Shift+1")
+    expect(press("{", "BracketLeft", { ctrlKey: true, shiftKey: true })).toBe("Ctrl+Shift+[")
+    expect(press("+", "NumpadAdd", { ctrlKey: true })).toBe("Ctrl+=")
+  })
+
+  it("writes typed shortcuts in one form and rejects keys a game cannot read", () => {
+    expect(parseCombo("shift + ctrl + d")).toBe("Ctrl+Shift+D")
+    expect(parseCombo("Cmd+j")).toBe("Ctrl+J")
+    expect(parseCombo("space")).toBe("Space")
+    for (const bad of ["", "Ctrl", "Ctrl+", "Ctrl++", "Ctrl+N", "Ctrl+Shift+T", "Alt+F4", "Enter", "constructor+A", "Win+E", "AB"]) {
+      expect(parseCombo(bad), bad).toBeNull()
+    }
+  })
+
+  it("accepts the starting list and explains bad changes", () => {
+    expect(parseArcadeConfig(DEFAULT_ARCADE_CONFIG)).toEqual(DEFAULT_ARCADE_CONFIG)
+    const line = { id: "a", action: "Line", combo: "l" }
+    const save = (rows: unknown[], rest = {}) =>
+      parseArcadeConfig({ drillLength: 10, passPct: 80, software: [{ id: "d5", name: " D5 ", shortcuts: rows }], ...rest })
+    expect(save([line]).software).toEqual([{ id: "d5", name: "D5", shortcuts: [{ id: "a", action: "Line", combo: "L" }] }])
+    expect(() => save([line, { id: "b", action: "Loop", combo: "L" }])).toThrow("L is already used by Line")
+    expect(() => save([line, { id: "b", action: "line", combo: "K" }])).toThrow("already in D5")
+    expect(() => save([line, { ...line, action: "Arc", combo: "A" }])).toThrow("invalid id")
+    expect(() => save([{ ...line, combo: "Ctrl+W" }])).toThrow("cannot use the shortcut")
+    expect(() => save([line], { drillLength: 3 })).toThrow("from 4 to 20")
+    expect(() => save([line], { passPct: 80.5 })).toThrow("from 10 to 100")
+    expect(() => parseArcadeConfig(null)).toThrow()
+  })
+
+  it("shows students only visible programs with enough shortcuts", () => {
+    const rows = ["A", "B", "C", "D", "E"].map((combo) => ({ id: combo, action: combo, combo }))
+    const config = {
+      ...DEFAULT_ARCADE_CONFIG,
+      software: [
+        { id: "ok", name: "Ok", shortcuts: [{ ...rows[0], hidden: true }, ...rows.slice(1)] },
+        { id: "few", name: "Few", shortcuts: rows.slice(0, 3) },
+        { id: "off", name: "Off", hidden: true, shortcuts: rows },
+      ],
+    }
+    const { software } = getPlayableConfig(config)
+    expect(software.map((p) => p.id)).toEqual(["ok"])
+    expect(software[0].shortcuts).toHaveLength(4)
   })
 })
 
@@ -102,9 +146,13 @@ describe("Badges and Portfolio Quest", () => {
 
   it("completes the quest only when every step is done", () => {
     const portfolio = { handle: "dara", headline: "Hi", bio: "Me", is_public: true }
-    expect(buildPortfolioQuest({ portfolio, itemCount: 3, badgeCount: 1 }).completed).toBe(true)
-    expect(buildPortfolioQuest({ portfolio, itemCount: 2, badgeCount: 1 }).completed).toBe(false)
-    expect(buildPortfolioQuest({ portfolio: null, itemCount: 0, badgeCount: 0 }).steps.some((s) => s.done)).toBe(false)
+    const full = { portfolio, itemCount: 3, badgeIds: ["first-lesson"], rendersNeeded: 3, isHidden: false }
+    expect(buildPortfolioQuest(full).completed).toBe(true)
+    expect(buildPortfolioQuest({ ...full, itemCount: 2 }).completed).toBe(false)
+    expect(buildPortfolioQuest({ ...full, rendersNeeded: 5 }).completed).toBe(false)
+    expect(buildPortfolioQuest({ ...full, rendersNeeded: 5, badgeIds: ["portfolio-ready"] }).completed).toBe(true)
+    expect(buildPortfolioQuest({ ...full, isHidden: true }).completed).toBe(false)
+    expect(buildPortfolioQuest({ ...full, portfolio: null, itemCount: 0, badgeIds: [] }).steps.some((s) => s.done)).toBe(false)
     expect(HANDLE_REGEX.test("../admin")).toBe(false)
   })
 

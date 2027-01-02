@@ -1,4 +1,6 @@
 export const MAX_PORTFOLIO_ITEMS = 12
+export const DEFAULT_RENDERS_NEEDED = 3
+export const RENDERS_NEEDED_RANGE = { min: 2, max: MAX_PORTFOLIO_ITEMS }
 export const HANDLE_REGEX = /^[a-z0-9][a-z0-9-]{2,29}$/
 
 export interface PortfolioRow {
@@ -18,24 +20,30 @@ export interface QuestStep {
 
 export function buildPortfolioQuest(input: {
   portfolio: PortfolioRow | null
+  /** Renders an admin has not hidden. */
   itemCount: number
-  badgeCount: number
+  badgeIds: string[]
+  rendersNeeded: number
+  /** An admin took the whole portfolio off the website. */
+  isHidden: boolean
 }): { steps: QuestStep[]; completed: boolean } {
-  const { portfolio, itemCount, badgeCount } = input
+  const { portfolio, itemCount, badgeIds, rendersNeeded, isHidden } = input
+  // A finished quest stays finished when an admin changes the rules later.
+  const finishedBefore = badgeIds.includes("portfolio-ready")
   const hasIntro = Boolean(portfolio?.headline.trim() && portfolio.bio.trim())
   const raw: [id: string, title: string, current: number, target: number][] = [
     ["intro", "Write your headline and bio", hasIntro ? 1 : 0, 1],
     ["first-render", "Add your first render", itemCount, 1],
-    ["three-renders", "Add three renders", itemCount, 3],
-    ["badge", "Earn a badge", badgeCount, 1],
-    ["publish", "Publish your portfolio", portfolio?.is_public ? 1 : 0, 1],
+    ["three-renders", `Add ${rendersNeeded} renders`, itemCount, rendersNeeded],
+    ["badge", "Earn a badge", badgeIds.length, 1],
+    ["publish", "Publish your portfolio", portfolio?.is_public && !isHidden ? 1 : 0, 1],
   ]
   const steps = raw.map(([id, title, current, target]) => ({
     id,
     title,
     current: Math.min(current, target),
     target,
-    done: current >= target,
+    done: finishedBefore || current >= target,
   }))
   return { steps, completed: steps.every((s) => s.done) }
 }

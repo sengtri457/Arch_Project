@@ -154,4 +154,6 @@ export interface GamificationSummary {
   rank: RankProgress
   streak: DailyStreakResult
   recentEvents: XpEventRecord[]
+  /** Days with XP as YYYY-MM-DD in Phnom Penh time, newest first. */
+  activeDays?: string[]
 }

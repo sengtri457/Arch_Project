@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { Mail, Phone, MapPin } from "lucide-react"
-import { getMediaUrl } from "@/lib/utils"
 
 export function Footer() {
   const currentYear = new Date().getFullYear()
@@ -13,7 +12,7 @@ export function Footer() {
           <div>
             <Link href="/" className="flex items-center mb-4">
               <img 
-                src={getMediaUrl("/projects/Tipsbox logo png.png")} 
+                src="/projects/Tipsbox%20logo%20png.png" 
                 alt="Tipsbox Logo" 
                 className="h-20 w-auto hover:opacity-80 transition-opacity"
               />
@@ -70,11 +69,6 @@ export function Footer() {
               <li>
                 <Link href="/#about" className="text-muted-foreground hover:text-primary transition-colors">
                   About Us
-                </Link>
-              </li>
-              <li>
-                <Link href="/play" className="text-muted-foreground hover:text-primary transition-colors">
-                  Play
                 </Link>
               </li>
               <li>

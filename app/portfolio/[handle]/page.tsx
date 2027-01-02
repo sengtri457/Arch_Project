@@ -8,6 +8,7 @@ import { Medallion } from "@/components/play/medallion"
 import { RenderReveal } from "@/components/play/render-reveal"
 import { ShareButtons } from "@/components/play/share-buttons"
 import { HANDLE_REGEX } from "@/lib/gamification/portfolio"
+import { loadHiddenIds } from "@/lib/gamification/portfolio-store"
 import { getServiceClient } from "@/lib/gamification/server-access"
 
 export const dynamic = "force-dynamic"
@@ -24,6 +25,8 @@ const getPortfolio = cache(async (handle: string) => {
     .eq("is_public", true)
     .maybeSingle()
   if (!data) return null
+  const hidden = await loadHiddenIds(service, [data.student_id])
+  if (hidden.has(data.student_id)) return null
   const [items, badges] = await Promise.all([
     service
       .from("portfolio_items")
@@ -40,7 +43,7 @@ const getPortfolio = cache(async (handle: string) => {
     name: ((data.profiles as any)?.full_name as string) || "Archtipsbox student",
     headline: data.headline as string,
     bio: data.bio as string,
-    items: items.data ?? [],
+    items: (items.data ?? []).filter((item) => !hidden.has(item.item_id)),
     badges: badges.data ?? [],
   }
 })

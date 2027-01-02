@@ -52,7 +52,7 @@ flowchart TD
 | `components/chatbot/ChatInput.tsx` | UI | Auto-resizing textarea (`useEffect`), `maxLength=1000`, live `tabular-nums` counter with warning tones, Enter-to-send (`isComposing`-safe). |
 | `components/chatbot/ChatSuggestions.tsx` | UI | Bilingual ArchTipsBox general and course-page starter prompts with disabled state. |
 | `components/chatbot/ChatLoading.tsx` | UI | Polite `role="status"` typing indicator. |
-| `components/chatbot/ChatBot.tsx` & `chat.css` | UI | Decorative robot illustration and reduced-motion-aware CSS animations. |
+| `components/chatbot/ChatBot.tsx` & `chat.css` | UI | Decorative mascot illustration (green builder) and reduced-motion-aware CSS animations. |
 | `components/chatbot/chat-visibility.ts` | Routing | `isChatHidden(pathname)` and `getPageCourse(pathname)` slug extractor. |
 
 ## Why Direct Database Retrieval?
@@ -64,5 +64,5 @@ flowchart TD
 ## UI Mounting & Layout Coordination
 
 - Mounted globally in `app/layout.tsx` alongside `<ScrollToTopButton />`.
-- Automatically hidden by `isChatHidden(pathname)` on `/admin`, `/checkout`, and classroom sub-routes (`/courses/[slug]/...`).
+- Automatically hidden by `isChatHidden(pathname)` on `/admin`, `/checkout`, `/dashboard`, and classroom sub-routes (`/courses/[slug]/...`).
 - `components/scroll-to-top-button.tsx` coordinates vertical offset: `bottom-28 right-6` when the chat launcher (`bottom-4 right-4`) is visible, and `bottom-6 right-6` when hidden, so the two controls never overlap on mobile or desktop.

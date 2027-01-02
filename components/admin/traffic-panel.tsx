@@ -28,17 +28,17 @@ function shortDay(day: string): string {
 
 function TopList({ title, rows }: { title: string; rows: { key: string; label: string; detail?: string; value: number }[] }) {
   return (
-    <section className="rounded-xl border border-zinc-800 p-5">
+    <section className="rounded-[6px] border border-white/10 p-5">
       <h3 className="font-bold text-white">{title}</h3>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-zinc-500">No data yet.</p>
+        <p className="mt-3 text-sm text-zinc-400">No data yet.</p>
       ) : (
-        <ol className="mt-3 divide-y divide-zinc-900 text-sm">
+        <ol className="mt-3 divide-y divide-white/10 text-sm">
           {rows.map((row) => (
             <li key={row.key} className="flex justify-between gap-4 py-2">
               <span className="min-w-0">
                 <span className="block truncate text-zinc-200">{row.label}</span>
-                {row.detail && <span className="block truncate text-xs text-zinc-500">{row.detail}</span>}
+                {row.detail && <span className="block truncate text-xs text-zinc-400">{row.detail}</span>}
               </span>
               <span className="shrink-0 font-semibold tabular-nums text-white">{row.value.toLocaleString()}</span>
             </li>
@@ -73,8 +73,8 @@ export function TrafficPanel() {
               aria-pressed={days === d}
               onClick={() => setDays(d)}
               className={cn(
-                "min-h-10 cursor-pointer rounded-lg border px-4 text-sm font-medium",
-                days === d ? "border-[#9ACD32] text-[#9ACD32]" : "border-zinc-800 text-zinc-300 hover:text-white"
+                "min-h-10 cursor-pointer rounded-[6px] border px-4 text-sm font-medium",
+                days === d ? "border-[#9ACD32] text-[#9ACD32]" : "border-white/10 text-zinc-300 hover:text-white"
               )}
             >
               {d} days
@@ -83,20 +83,20 @@ export function TrafficPanel() {
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">{error.message}</p>}
-      {isLoading && <div role="status" aria-label="Loading" className="h-80 animate-pulse rounded-xl bg-zinc-900" />}
+      {error && <p role="alert" className="rounded-[6px] border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">{error.message}</p>}
+      {isLoading && <div role="status" aria-label="Loading" className="h-80 animate-pulse rounded-[6px] bg-[#171223]" />}
 
       {data && (
         <>
           <dl className="grid gap-4 sm:grid-cols-3">
             {SERIES.map((s) => (
-              <div key={s.key} className="rounded-xl border border-zinc-800 p-5">
+              <div key={s.key} className="rounded-[6px] border border-white/10 p-5">
                 <dt className="text-sm text-zinc-400">{s.name}</dt>
                 <dd className="mt-1 text-3xl font-bold tabular-nums text-white">{data[s.key].toLocaleString()}</dd>
               </div>
             ))}
           </dl>
-          <div className="h-80 rounded-xl border border-zinc-800 p-4">
+          <div className="h-80 rounded-[6px] border border-white/10 p-4">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.daily} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                 <CartesianGrid stroke="#27272a" vertical={false} />

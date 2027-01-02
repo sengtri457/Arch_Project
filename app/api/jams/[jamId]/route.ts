@@ -1,8 +1,8 @@
 import { getJamPhase } from "@/lib/gamification/jams"
 import {
   ApiError,
+  assertPlayUnlocked,
   check,
-  getSession,
   handle,
   loadShortNames,
   readJson,
@@ -34,7 +34,7 @@ async function loadJam(service: SupabaseClient, jamId: string) {
 
 export async function GET(_request: Request, { params }: Context) {
   return handle(async () => {
-    const { user, service } = await getSession()
+    const { user, service } = await requireUser()
     const jam = await loadJam(service, (await params).jamId)
 
     const [entriesRes, votesRes] = await Promise.all([
@@ -51,20 +51,20 @@ export async function GET(_request: Request, { params }: Context) {
 
     // Other entries stay hidden until the deadline so nobody can copy them.
     const visible = entries.filter(
-      (e) => jam.phase === "voting" || jam.phase === "closed" || e.student_id === user?.id
+      (e) => jam.phase === "voting" || jam.phase === "closed" || e.student_id === user.id
     )
     const names = await loadShortNames(service, visible.map((e) => e.student_id))
     return {
       jam,
       entryCount: entries.length,
-      myVote: votes.find((v) => v.student_id === user?.id)?.entry_id ?? null,
+      myVote: votes.find((v) => v.student_id === user.id)?.entry_id ?? null,
       entries: visible.map((e) => ({
         entryId: e.entry_id,
         title: e.title,
         imageUrl: e.image_url,
         software: e.software_used,
         author: names.get(e.student_id) ?? "Student",
-        isMine: e.student_id === user?.id,
+        isMine: e.student_id === user.id,
         // Counts appear after voting closes so early votes do not sway the rest.
         votes: jam.phase === "closed" ? votes.filter((v) => v.entry_id === e.entry_id).length : null,
       })),
@@ -78,7 +78,9 @@ export async function POST(request: Request, { params }: Context) {
     const jam = await loadJam(service, (await params).jamId)
     const body = await readJson(request)
 
+    // Everyone with an account can see jams and vote. Entering one needs Play to be unlocked.
     if (body.action === "submit") {
+      await assertPlayUnlocked(service, user)
       if (jam.phase !== "live") throw new ApiError(409, "This jam is not accepting entries")
       const title = String(body.title ?? "").trim().slice(0, 100)
       if (!title) throw new ApiError(400, "Give your render a title")

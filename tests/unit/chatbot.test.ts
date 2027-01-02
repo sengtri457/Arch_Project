@@ -229,7 +229,7 @@ describe("POST /api/chat", () => {
 
 describe("chat button", () => {
   it("hides on admin, checkout and classroom pages and knows the course page", () => {
-    for (const path of ["/admin", "/admin/courses/new", "/checkout", "/courses/d5/modules"]) expect(isChatHidden(path)).toBe(true)
+    for (const path of ["/admin", "/admin/courses/new", "/checkout", "/dashboard", "/courses/d5/modules"]) expect(isChatHidden(path)).toBe(true)
     for (const path of ["/", "/courses", "/courses/d5", "/pricing"]) expect(isChatHidden(path)).toBe(false)
     expect(getPageCourse("/courses/d5-masterclass")).toBe("d5-masterclass")
     expect(getPageCourse("/courses")).toBeUndefined()

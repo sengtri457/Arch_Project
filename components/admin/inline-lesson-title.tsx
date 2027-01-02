@@ -152,7 +152,7 @@ export function InlineLessonTitle({
             }
             handleSave()
           }}
-          className="w-full min-w-[220px] bg-zinc-900 border-2 border-[#9ACD32] text-white text-xs font-semibold px-3 py-1.5 rounded-lg focus:outline-none shadow-md shadow-[#9ACD32]/10"
+          className="w-full min-w-[220px] bg-[#171223] border-2 border-[#9ACD32] text-white text-xs font-semibold px-3 py-1.5 rounded-[6px] focus:outline-none shadow-md shadow-[#9ACD32]/10"
         />
         {saving ? (
           <Loader2 className="w-4 h-4 text-[#9ACD32] animate-spin shrink-0" />
@@ -165,7 +165,7 @@ export function InlineLessonTitle({
                 e.stopPropagation()
                 handleSave()
               }}
-              className="p-1.5 text-black bg-[#9ACD32] hover:bg-[#8ab82b] rounded-md transition-colors cursor-pointer"
+              className="p-1.5 text-black bg-[#9ACD32] hover:bg-[#8ab82b] rounded-[6px] transition-colors cursor-pointer"
               title="Save (Enter)"
             >
               <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -178,7 +178,7 @@ export function InlineLessonTitle({
                 setTitle(initialTitle || "")
                 setIsEditing(false)
               }}
-              className="p-1.5 text-zinc-400 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded-md transition-colors cursor-pointer"
+              className="p-1.5 text-zinc-400 hover:text-white bg-white/[0.06] hover:bg-white/10 rounded-[6px] transition-colors cursor-pointer"
               title="Cancel (Esc)"
             >
               <X className="w-3.5 h-3.5" />
@@ -203,15 +203,15 @@ export function InlineLessonTitle({
       <button
         type="button"
         onClick={startEditing}
-        className="text-[10px] text-zinc-400 hover:text-black hover:bg-[#9ACD32] flex items-center gap-1 bg-zinc-900 px-2 py-0.5 rounded-md border border-zinc-750 shrink-0 transition-all cursor-pointer font-medium"
+        className="text-xs text-zinc-400 hover:text-black hover:bg-[#9ACD32] flex items-center gap-1 bg-[#171223] px-2 py-0.5 rounded-[6px] border border-zinc-750 shrink-0 transition-all cursor-pointer font-medium"
         title={`Click to rename this ${entityType}`}
       >
         <Pencil className="w-2.5 h-2.5" />
-        <span className="text-[9px] font-mono">Rename</span>
+        <span className="text-xs">Rename</span>
       </button>
 
       {errorMessage && (
-        <span className="text-[10px] text-red-400 font-medium animate-pulse ml-1">
+        <span className="text-xs text-red-400 font-medium animate-pulse ml-1">
           {errorMessage}
         </span>
       )}

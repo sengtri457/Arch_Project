@@ -125,7 +125,7 @@ export default async function CertificateDetailPage({ params }: CertificatePageP
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-zinc-500 uppercase">Verification Serial</p>
-                  <p className="text-xs font-mono text-zinc-400 print:text-black">{cert.certificate_number}</p>
+                  <p className="text-xs text-zinc-400 print:text-black">{cert.certificate_number}</p>
                 </div>
               </div>
 
@@ -156,7 +156,7 @@ export default async function CertificateDetailPage({ params }: CertificatePageP
         <div className="mt-8 text-center text-xs text-zinc-500 flex items-center gap-1.5 print:hidden">
           <ShieldCheck className="w-4 h-4 text-zinc-600" />
           Anyone can verify this credential using the secure URL: 
-          <span className="font-mono text-zinc-400">/certificates/{cert.certificate_id}</span>
+          <span className="text-zinc-400">/certificates/{cert.certificate_id}</span>
         </div>
 
       </div>

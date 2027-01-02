@@ -1,7 +1,21 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, type CSSProperties } from "react"
+import { AnimatePresence, motion } from "framer-motion"
 import { Play, Pause, Volume2, VolumeX, Maximize } from "lucide-react"
+import { MotionPreferences } from "@/components/reveal"
+import { cn } from "@/lib/utils"
+
+const CONTROL_CLASS =
+  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-primary"
+const RANGE_CLASS =
+  "block h-1.5 w-full cursor-pointer appearance-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:transition-transform hover:[&::-webkit-slider-thumb]:scale-125 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
+
+/** Lime up to the current value, grey after it. */
+function rangeFill(ratio: number): CSSProperties {
+  const pct = Math.min(100, Math.max(0, ratio * 100))
+  return { background: `linear-gradient(to right, var(--primary) ${pct}%, rgb(255 255 255 / 0.25) ${pct}%)` }
+}
 
 interface SecureVideoPlayerProps {
   videoUrl: string
@@ -174,12 +188,20 @@ export function SecureVideoPlayer({
     }
   }, [videoUrl, isHlsStream])
 
+  // A cached video may already have its length before onLoadedMetadata is attached
+  useEffect(() => {
+    const video = videoRef.current
+    if (video && video.readyState >= 1 && Number.isFinite(video.duration)) setDuration(video.duration)
+  }, [videoUrl])
+
   // Video Time & Progress Updates
   const handleTimeUpdate = () => {
     if (!videoRef.current) return
     const current = videoRef.current.currentTime
     const total = videoRef.current.duration || 0
     setCurrentTime(current)
+    // Metadata can load before React attaches its handlers, so read the length here too
+    if (Number.isFinite(total)) setDuration(total)
     if (onTimeUpdate) {
       onTimeUpdate(current, total)
     }
@@ -261,119 +283,130 @@ export function SecureVideoPlayer({
   }
 
   return (
-    <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden group border border-zinc-800">
-      
-      {/* 1. Dynamic Floating Anti-Piracy Watermark */}
-      <div
-        className="absolute z-20 pointer-events-none select-none text-white/10 text-xs sm:text-sm font-semibold tracking-wider transition-all duration-1000 ease-in-out bg-black/20 backdrop-blur-[1px] px-3 py-1.5 rounded"
-        style={{
-          top: watermarkPos.top,
-          left: watermarkPos.left,
-          textShadow: "1px 1px 2px rgba(0,0,0,0.8)"
-        }}
-      >
-        {userEmail} ({userId.substring(0, 8)})
-      </div>
+    <MotionPreferences>
+      <div className="relative w-full aspect-video overflow-hidden rounded-2xl bg-black group">
 
-      {streamError && (
-        <div className="absolute inset-0 z-30 bg-black/95 flex flex-col items-center justify-center gap-3 text-center px-6">
-          <div className="w-12 h-12 rounded-full bg-red-950/40 border border-red-900/50 flex items-center justify-center text-red-400 mb-1">
-            <span className="text-xl font-bold">!</span>
-          </div>
-          <p className="text-sm font-bold text-red-400">Video Stream Unavailable</p>
-          <p className="text-xs text-zinc-300 max-w-lg leading-relaxed">{streamError.details}</p>
-          <div className="text-[11px] text-zinc-500 bg-zinc-900/80 p-3 rounded-lg border border-zinc-800 max-w-md space-y-1 text-left mt-1 font-mono">
-            <p className="text-zinc-400 font-bold">💡 How to resolve this issue:</p>
-            <p>1. Ensure video is uploaded to Bunny Stream library</p>
-            <p>2. Copy the valid Bunny Video GUID or YouTube / Vimeo URL</p>
-            <p>3. Update lesson video link in <span className="text-zinc-300">Admin Panel &gt; Courses</span></p>
-          </div>
+        {/* 1. Dynamic Floating Anti-Piracy Watermark */}
+        <div
+          className="absolute z-20 pointer-events-none select-none text-white/10 text-xs sm:text-sm font-semibold tracking-wider transition-all duration-1000 ease-in-out bg-black/20 backdrop-blur-[1px] px-3 py-1.5 rounded"
+          style={{
+            top: watermarkPos.top,
+            left: watermarkPos.left,
+            textShadow: "1px 1px 2px rgba(0,0,0,0.8)"
+          }}
+        >
+          {userEmail} ({userId.substring(0, 8)})
         </div>
-      )}
 
-      {/* 2. Video Player Element */}
-      <video
-        ref={videoRef}
-        src={isHlsStream ? undefined : videoUrl}
-        poster={poster}
-        className="w-full h-full object-contain cursor-pointer"
-        onClick={togglePlay}
-        onTimeUpdate={handleTimeUpdate}
-        onLoadedMetadata={handleLoadedMetadata}
-        onEnded={onEnded}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onError={(e) => {
-          const mediaError = (e.currentTarget as HTMLVideoElement).error
-          if (mediaError) {
-            console.warn("[Video element error]", mediaError.code, mediaError.message)
-            const details = mediaError.message.includes("Format error") || mediaError.code === 4
-              ? "The video server returned a 404 Not Found error (or invalid media stream). The video file has not been uploaded to Bunny Stream yet or is missing."
-              : mediaError.message
-            setStreamError({ details, responseCode: 404 })
-          }
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-        controlsList="nodownload noplaybackrate noremoteplayback"
-        disablePictureInPicture
-        playsInline
-      />
+        {streamError && (
+          <div className="absolute inset-0 z-30 bg-black/95 flex flex-col items-center justify-center gap-3 text-center px-6">
+            <div className="w-12 h-12 rounded-full bg-red-950/40 border border-red-900/50 flex items-center justify-center text-red-400 mb-1">
+              <span className="text-xl font-bold">!</span>
+            </div>
+            <p className="text-sm font-bold text-red-400">Video Stream Unavailable</p>
+            <p className="text-xs text-zinc-300 max-w-lg leading-relaxed">{streamError.details}</p>
+            <div className="text-[11px] text-zinc-500 bg-zinc-900/80 p-3 rounded-lg border border-zinc-800 max-w-md space-y-1 text-left mt-1">
+              <p className="text-zinc-400 font-bold">How to fix this</p>
+              <p>1. Ensure video is uploaded to Bunny Stream library</p>
+              <p>2. Copy the valid Bunny Video GUID or YouTube / Vimeo URL</p>
+              <p>3. Update lesson video link in <span className="text-zinc-300">Admin Panel &gt; Courses</span></p>
+            </div>
+          </div>
+        )}
 
-      {/* 3. Custom Controller Bar UI */}
-      <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10 space-y-3">
-        
-        {/* Timeline Slider */}
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono text-zinc-300">{formatTime(currentTime)}</span>
+        {/* 2. Video Player Element */}
+        <video
+          ref={videoRef}
+          src={isHlsStream ? undefined : videoUrl}
+          poster={poster}
+          className="w-full h-full object-contain cursor-pointer"
+          onClick={togglePlay}
+          onTimeUpdate={handleTimeUpdate}
+          onLoadedMetadata={handleLoadedMetadata}
+          onEnded={onEnded}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onError={(e) => {
+            const mediaError = (e.currentTarget as HTMLVideoElement).error
+            if (mediaError) {
+              console.warn("[Video element error]", mediaError.code, mediaError.message)
+              const details = mediaError.message.includes("Format error") || mediaError.code === 4
+                ? "The video server returned a 404 Not Found error (or invalid media stream). The video file has not been uploaded to Bunny Stream yet or is missing."
+                : mediaError.message
+              setStreamError({ details, responseCode: 404 })
+            }
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          controlsList="nodownload noplaybackrate noremoteplayback"
+          disablePictureInPicture
+          playsInline
+        />
+
+        {/* Large play button while the video is paused */}
+        <AnimatePresence>
+          {!isPlaying && !streamError && (
+            <motion.button
+              type="button"
+              onClick={togglePlay}
+              aria-label="Play video"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1, transition: { type: "spring", stiffness: 300, damping: 20 } }}
+              exit={{ opacity: 0, scale: 1.25, transition: { duration: 0.2 } }}
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.95 }}
+              className="absolute inset-0 z-10 m-auto flex size-16 cursor-pointer items-center justify-center rounded-full bg-primary text-black shadow-lg shadow-black/40 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:size-20"
+            >
+              <Play className="ml-1 size-7 fill-current sm:size-8" aria-hidden="true" />
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {/* 3. Custom Controller Bar UI: stays visible while paused or when a control has focus */}
+        <div
+          className={cn(
+            "absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-3 pt-14 transition-opacity duration-300 focus-within:opacity-100 group-hover:opacity-100 sm:px-5",
+            isPlaying && "opacity-0"
+          )}
+        >
           <input
             type="range"
             min={0}
             max={duration || 100}
+            step="any"
             value={currentTime}
             onChange={handleSeek}
-            className="flex-grow h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-primary slider-thumb"
-            style={{ backgroundImage: 'linear-gradient(to right, #9ACD32, #9ACD32)' }}
+            aria-label="Seek"
+            aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+            className={RANGE_CLASS}
+            style={rangeFill(duration > 0 ? currentTime / duration : 0)}
           />
-          <span className="text-xs font-mono text-zinc-300">{formatTime(duration)}</span>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={togglePlay} 
-              className="text-white hover:text-primary transition-colors"
-              style={{ color: isPlaying ? '#9ACD32' : '#fff' }}
-            >
-              {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 fill-current" />}
+          <div className="mt-1 flex items-center gap-1">
+            <button type="button" onClick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"} className={CONTROL_CLASS}>
+              {isPlaying ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
             </button>
-
-            {/* Volume Control */}
-            <div className="flex items-center gap-2 group/volume">
-              <button onClick={toggleMute} className="text-zinc-300 hover:text-white transition-colors">
-                {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={isMuted ? 0 : volume}
-                onChange={handleVolumeChange}
-                className="w-16 h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-white transition-all"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* Fullscreen Button */}
-            <button onClick={handleFullscreen} className="text-zinc-300 hover:text-white transition-colors">
-              <Maximize className="w-5 h-5" />
+            <button type="button" onClick={toggleMute} aria-label={isMuted ? "Unmute" : "Mute"} className={CONTROL_CLASS}>
+              {isMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={isMuted ? 0 : volume}
+              onChange={handleVolumeChange}
+              aria-label="Volume"
+              className={cn(RANGE_CLASS, "hidden w-20 sm:block")}
+              style={rangeFill(isMuted ? 0 : volume)}
+            />
+            <span className="ml-2 text-sm tabular-nums text-zinc-200">
+              {formatTime(currentTime)} / {formatTime(duration)}
+            </span>
+            <button type="button" onClick={handleFullscreen} aria-label="Full screen" className={cn(CONTROL_CLASS, "ml-auto")}>
+              <Maximize className="size-5" />
             </button>
           </div>
         </div>
-
       </div>
-    </div>
+    </MotionPreferences>
   )
 }
