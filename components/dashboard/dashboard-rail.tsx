@@ -51,7 +51,7 @@ export function DashboardRail({ onSignOut }: { onSignOut: () => void }) {
             >
               <Icon className={cn("size-5 shrink-0", active && "text-[#9ACD32]")} aria-hidden="true" />
               {label}
-              {href === "/play" && playLocked && (
+              {(href === "/play" || href === "/skill-tree") && playLocked && (
                 <>
                   <Lock className="size-4 shrink-0 lg:ml-auto" aria-hidden="true" />
                   <span className="sr-only">(locked until you finish a chapter)</span>

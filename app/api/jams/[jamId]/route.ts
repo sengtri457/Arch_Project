@@ -1,12 +1,11 @@
 import { getJamPhase } from "@/lib/gamification/jams"
 import {
   ApiError,
-  assertPlayUnlocked,
   check,
   handle,
   loadShortNames,
   readJson,
-  requireUser,
+  requirePlayUser,
 } from "@/lib/gamification/play-server"
 import { isOwnUpload } from "@/lib/gamification/portfolio"
 import { isUuid } from "@/lib/gamification/server-access"
@@ -34,7 +33,7 @@ async function loadJam(service: SupabaseClient, jamId: string) {
 
 export async function GET(_request: Request, { params }: Context) {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     const jam = await loadJam(service, (await params).jamId)
 
     const [entriesRes, votesRes] = await Promise.all([
@@ -74,13 +73,12 @@ export async function GET(_request: Request, { params }: Context) {
 
 export async function POST(request: Request, { params }: Context) {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     const jam = await loadJam(service, (await params).jamId)
     const body = await readJson(request)
 
-    // Everyone with an account can see jams and vote. Entering one needs Play to be unlocked.
+    // Viewing, voting, and entering jams all require Play to be unlocked.
     if (body.action === "submit") {
-      await assertPlayUnlocked(service, user)
       if (jam.phase !== "live") throw new ApiError(409, "This jam is not accepting entries")
       const title = String(body.title ?? "").trim().slice(0, 100)
       if (!title) throw new ApiError(400, "Give your render a title")

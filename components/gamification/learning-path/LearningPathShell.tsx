@@ -270,7 +270,7 @@ export function LearningPathShell({ course, modules }: LearningPathShellProps) {
             courseCompleted={Boolean(progression?.courseCompleted)}
           />
           </MotionPreferences>
-          <LootVault courseId={course.course_id} />
+          <LootVault courseId={course.course_id} enabled={hasAccess} />
         </div>
       </div>
 

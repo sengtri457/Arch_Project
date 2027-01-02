@@ -3,9 +3,19 @@ import type { SupabaseClient, User } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
 import { evaluateBadges, type BadgeStats } from "./badges"
 import { buildWeeklyJam } from "./jams"
-import { hasFinishedChapter, type PlayAccess } from "./play-access"
+import {
+  filterAccessibleCourseIds,
+  hasFinishedChapter,
+  type PlayAccess,
+  type PlayAccessCourseRow,
+} from "./play-access"
 import { computeDailyStreak } from "./ranks"
-import { getServiceClient, isBypassEmail, requireAdminUser } from "./server-access"
+import {
+  getServiceClient,
+  isBypassEmail,
+  requireAdminUser,
+  type ActiveSubscriptionSummary,
+} from "./server-access"
 
 export class ApiError extends Error {
   constructor(
@@ -61,10 +71,12 @@ export async function requireUser(): Promise<{ user: User; service: SupabaseClie
   return { user, service }
 }
 
-/** Play opens once the student has finished the lessons in one chapter. Staff skip the lock. */
+/** Play opens once the student has finished the lessons in one chapter of an accessible course. Staff skip the lock. */
 export async function getPlayAccess(service: SupabaseClient, user: User): Promise<PlayAccess> {
-  if (isBypassEmail(user.email)) return { unlocked: true, continueHref: "/courses" }
-  const [profileRes, progressRes, enrollmentRes] = await Promise.all([
+  if (isBypassEmail(user.email)) {
+    return { unlocked: true, hasCourseAccess: true, continueHref: "/courses" }
+  }
+  const [profileRes, progressRes, enrollmentRes, subscriptionRes] = await Promise.all([
     service.from("profiles").select("role").eq("id", user.id).maybeSingle(),
     service
       .from("lesson_progress")
@@ -76,14 +88,44 @@ export async function getPlayAccess(service: SupabaseClient, user: User): Promis
       .select("course_id")
       .eq("student_id", user.id)
       .eq("status", "active")
-      .order("enrolled_at", { ascending: false })
-      .limit(1),
+      .order("enrolled_at", { ascending: false }),
+    service
+      .from("user_subscriptions")
+      .select("plan_id, current_period_end")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .maybeSingle(),
   ])
   const role = check(profileRes)?.role
-  if (role === "admin" || role === "instructor") return { unlocked: true, continueHref: "/courses" }
+  if (role === "admin" || role === "instructor") {
+    return { unlocked: true, hasCourseAccess: true, continueHref: "/courses" }
+  }
 
-  const progress = check(progressRes) ?? []
-  const completed = progress.filter((p) => p.is_completed)
+  const enrollments = (check(enrollmentRes) ?? []) as { course_id: string }[]
+  const enrolledCourseIds = new Set(enrollments.map((row) => String(row.course_id)))
+  const rawSub = check(subscriptionRes) as unknown
+  const subscription: ActiveSubscriptionSummary | null =
+    rawSub && typeof rawSub === "object" && !Array.isArray(rawSub) && typeof (rawSub as any).plan_id === "number"
+      ? (rawSub as ActiveSubscriptionSummary)
+      : null
+  const hasUnexpiredSub = Boolean(
+    subscription?.current_period_end && new Date(subscription.current_period_end) > new Date()
+  )
+  const subscriptionCourses = hasUnexpiredSub
+    ? ((check(await service.from("courses").select("course_id, slug, required_plan_id")) ?? []) as PlayAccessCourseRow[])
+    : []
+  const accessibleCourseIds = filterAccessibleCourseIds(
+    subscriptionCourses,
+    enrolledCourseIds,
+    hasUnexpiredSub ? subscription : null
+  )
+
+  if (accessibleCourseIds.size === 0) {
+    return { unlocked: false, hasCourseAccess: false, continueHref: "/courses" }
+  }
+
+  const progress = (check(progressRes) ?? []) as { lesson_id: string; course_id: string; is_completed: boolean }[]
+  const completed = progress.filter((p) => p.is_completed && accessibleCourseIds.has(String(p.course_id)))
   if (completed.length > 0) {
     const courseIds = [...new Set(completed.map((p) => p.course_id))]
     const [chaptersRes, lessonsRes] = await Promise.all([
@@ -96,15 +138,25 @@ export async function getPlayAccess(service: SupabaseClient, user: User): Promis
     ])
     const done = new Set(completed.map((p) => String(p.lesson_id)))
     if (hasFinishedChapter(check(chaptersRes) ?? [], check(lessonsRes) ?? [], done)) {
-      return { unlocked: true, continueHref: "/courses" }
+      return { unlocked: true, hasCourseAccess: true, continueHref: "/courses" }
     }
   }
 
-  const courseId = progress[0]?.course_id ?? check(enrollmentRes)?.[0]?.course_id
-  const course = courseId
-    ? check(await service.from("courses").select("slug").eq("course_id", courseId).maybeSingle())
-    : null
-  return { unlocked: false, continueHref: course?.slug ? `/courses/${course.slug}/modules` : "/courses" }
+  const targetCourseId =
+    progress.find((p) => accessibleCourseIds.has(String(p.course_id)))?.course_id ??
+    enrollments[0]?.course_id ??
+    subscriptionCourses.find((c) => accessibleCourseIds.has(String(c.course_id)))?.course_id
+  const cachedSlug = subscriptionCourses.find((c) => String(c.course_id) === String(targetCourseId))?.slug
+  const slug =
+    cachedSlug ??
+    (targetCourseId
+      ? (check(await service.from("courses").select("slug").eq("course_id", targetCourseId).maybeSingle())?.slug ?? null)
+      : null)
+  return {
+    unlocked: false,
+    hasCourseAccess: true,
+    continueHref: slug ? `/courses/${slug}/modules` : "/courses",
+  }
 }
 
 export async function requirePlayUser(): Promise<{ user: User; service: SupabaseClient }> {

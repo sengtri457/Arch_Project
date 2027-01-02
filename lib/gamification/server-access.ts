@@ -56,12 +56,32 @@ export interface StudentEntitlementResult {
   course: EntitlementCourseRow | null
 }
 
-function getFallbackRequiredPlanId(slug?: string | null): number | null {
+export interface ActiveSubscriptionSummary {
+  plan_id: number
+  current_period_end: string | null
+}
+
+export function getFallbackRequiredPlanId(slug?: string | null): number | null {
   if (slug === 'photoshop-masterclass') return 3
   if (slug && ['d5-masterclass', 'enscape-masterclass', 'indesign-masterclass'].includes(slug)) {
     return 2
   }
   return null
+}
+
+export function hasPlanAccessToCourse(
+  course: { slug: string; required_plan_id: number | null },
+  subscription: ActiveSubscriptionSummary | null | undefined,
+  now = new Date()
+): boolean {
+  const requiredPlanId = course.required_plan_id ?? getFallbackRequiredPlanId(course.slug)
+  if (requiredPlanId === null || requiredPlanId === undefined || !subscription || typeof subscription.plan_id !== 'number') {
+    return false
+  }
+  const isUnexpired = Boolean(
+    subscription.current_period_end && new Date(subscription.current_period_end) > now
+  )
+  return isUnexpired && subscription.plan_id >= requiredPlanId
 }
 
 export async function checkStudentCourseEntitlement(
@@ -134,10 +154,7 @@ export async function checkStudentCourseEntitlement(
       .eq('status', 'active')
       .maybeSingle()
 
-    const isUnexpired = Boolean(
-      sub?.current_period_end && new Date(sub.current_period_end) > new Date()
-    )
-    if (sub && isUnexpired && sub.plan_id >= requiredPlanId) {
+    if (hasPlanAccessToCourse(course, sub)) {
       return { hasAccess: true, isStaffOrBypass: false, course }
     }
   }

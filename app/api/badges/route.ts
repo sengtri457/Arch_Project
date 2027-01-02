@@ -1,11 +1,11 @@
 import { BADGES } from "@/lib/gamification/badges"
-import { handle, requireUser, syncBadges } from "@/lib/gamification/play-server"
+import { handle, requirePlayUser, syncBadges } from "@/lib/gamification/play-server"
 
 export const dynamic = "force-dynamic"
 
 export async function GET() {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     const { badges, stats } = await syncBadges(service, user.id)
     const earnedIds = new Set(badges.map((b) => b.badge_id))
     return {

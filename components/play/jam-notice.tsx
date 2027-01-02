@@ -10,26 +10,30 @@ import { fetchJson } from "@/lib/fetch-json"
 import { getJamNotice, type CurrentJam } from "@/lib/gamification/jams"
 import { queryKeys } from "@/lib/react-query/query-keys"
 import { cn } from "@/lib/utils"
+import { usePlayAccess } from "./use-play-access"
 
 const BUTTON =
   "group inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-[6px] bg-[#9ACD32] px-5 text-sm font-semibold text-[#0A0E04] transition-colors hover:bg-[#a6d93f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]"
 
-/** The jam to show now, or null while loading, on an error, and when nothing is planned. */
+/** The jam to show now, or null while Play is locked, loading, on an error, or when nothing is planned. */
 function useJamNotice() {
+  const { unlocked } = usePlayAccess()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
+    if (!unlocked) return
     const timer = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(timer)
-  }, [])
+  }, [unlocked])
   const { data } = useQuery({
     queryKey: queryKeys.play.currentJams,
     queryFn: () => fetchJson<{ jams: CurrentJam[] }>("/api/jams/current"),
+    enabled: unlocked,
     refetchInterval: 300_000,
   })
-  return data ? getJamNotice(data.jams, now) : null
+  return unlocked && data ? getJamNotice(data.jams, now) : null
 }
 
-/** Notice on the student dashboard and the Student Work page. */
+/** Notice on the student dashboard once Play is unlocked. */
 export function JamBanner({ className }: { className?: string }) {
   const notice = useJamNotice()
   if (!notice) return null
