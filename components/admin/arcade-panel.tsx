@@ -4,6 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { inputClass, primaryButton, secondaryButton } from "./form-classes"
 import { Notice } from "@/components/play/play-ui"
+import { SoftwareLogo } from "@/components/play/software-logo"
 import { fetchJson } from "@/lib/fetch-json"
 import {
   comboFromKeyPress,
@@ -176,12 +177,13 @@ export function ArcadePanel() {
                   aria-pressed={p.id === program?.id}
                   onClick={() => openProgram(p.id)}
                   className={cn(
-                    "min-h-11 cursor-pointer rounded-[6px] border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]",
+                    "inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[6px] border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ACD32]",
                     p.id === program?.id ? "border-[#9ACD32] text-[#9ACD32]" : "border-white/10 text-zinc-300 hover:text-white"
                   )}
                 >
+                  <SoftwareLogo name={p.name} />
                   {p.name}
-                  {p.hidden && <span className="ml-2 text-xs text-amber-300">Hidden</span>}
+                  {p.hidden && <span className="text-xs text-amber-300">Hidden</span>}
                 </button>
               ))}
             </div>
