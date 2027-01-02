@@ -18,6 +18,7 @@ export function usePlayAccess() {
   return {
     user,
     unlocked: Boolean(user && query.data?.unlocked),
+    hasCourseAccess: Boolean(user && query.data?.hasCourseAccess),
     continueHref: query.data?.continueHref ?? "/courses",
     isLoading: loading || query.isLoading,
     error: query.error,

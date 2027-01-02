@@ -8,11 +8,11 @@ import { usePlayAccess } from "./use-play-access"
 
 /** Play section of the student dashboard. Cards stay locked until the student finishes a chapter. */
 export function PlayCards() {
-  const { unlocked, isLoading } = usePlayAccess()
+  const { unlocked, hasCourseAccess, isLoading } = usePlayAccess()
   return (
     <nav aria-label="Play" className="grid gap-4 sm:grid-cols-2">
       {PLAY_PAGES.map((page) => {
-        const locked = !unlocked && !isLoading && !page.open
+        const locked = !unlocked && !isLoading
         return (
           <Link
             key={page.href}
@@ -24,7 +24,11 @@ export function PlayCards() {
               {locked && <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />}
             </span>
             <span className="mt-1 block text-sm text-zinc-400">
-              {locked ? "Finish all lessons in a chapter to unlock." : page.text}
+              {locked
+                ? hasCourseAccess
+                  ? "Finish all lessons in a chapter to unlock."
+                  : "Enroll in a course and finish one chapter to unlock."
+                : page.text}
             </span>
           </Link>
         )

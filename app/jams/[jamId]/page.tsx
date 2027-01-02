@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Render Jam" }
 export default async function Page({ params }: { params: Promise<{ jamId: string }> }) {
   const { jamId } = await params
   return (
-    <PlayPage alwaysOpen title="Render Jam" intro="Submit your render before the timer ends. Then vote for your favorite.">
+    <PlayPage title="Render Jam" intro="Submit your render before the timer ends. Then vote for your favorite.">
       <JamDetail jamId={jamId} />
     </PlayPage>
   )

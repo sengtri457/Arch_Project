@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <PlayPage alwaysOpen title="Render Jams" intro="Each jam gives you one brief and 48 hours. After the deadline, everyone with an account can vote and the studio picks a winner.">
+    <PlayPage title="Render Jams" intro="Each jam gives you one brief and 48 hours. After the deadline, students who unlocked Play can vote and the studio picks a winner.">
       <JamList />
     </PlayPage>
   )
