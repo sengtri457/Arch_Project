@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const mocks = vi.hoisted(() => ({ from: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn() }))
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }),
+  createClient: async () => ({ auth: { getUser: mocks.getUser } }),
 }))
 vi.mock("@/lib/gamification/server-access", async (original) => ({
   ...(await original<typeof import("@/lib/gamification/server-access")>()),
@@ -22,6 +22,17 @@ const jam = (id: string, startHours: number, entry_count = 1, winner: string | n
   entry_count,
 })
 
+function setupTables(tables: Record<string, { one: unknown; many: unknown[] }>) {
+  mocks.from.mockImplementation((name: string) => {
+    const table = tables[name] ?? { one: null, many: [] }
+    let data: unknown = table.many
+    const q: any = { then: (ok: (v: unknown) => void) => ok({ data, error: null }) }
+    for (const method of ["select", "eq", "in", "gt", "lt", "order", "limit", "upsert"]) q[method] = () => q
+    q.maybeSingle = () => ((data = table.one), q)
+    return q
+  })
+}
+
 describe("getJamNotice", () => {
   it("shows an open jam first, then a vote, then the next start", () => {
     const voting = jam("Cafe", -50)
@@ -40,18 +51,37 @@ describe("getJamNotice", () => {
 describe("GET /api/jams/current", () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it("answers a visitor without an account", async () => {
+  it("rejects unauthenticated visitors with 401", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } })
+    expect((await GET()).status).toBe(401)
+  })
+
+  it("rejects signed-in users without unlocked Play with 403", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: "u1", email: "student@example.com" } } })
+    setupTables({
+      profiles: { one: { role: "student" }, many: [] },
+      course_enrollments: { one: null, many: [] },
+      user_subscriptions: { one: null, many: [] },
+      lesson_progress: { one: null, many: [] },
+    })
+    expect((await GET()).status).toBe(403)
+  })
+
+  it("returns current jams with no-store for an unlocked student", async () => {
     const { entry_count, ...row } = jam("Cafe", 0, 2)
-    mocks.from.mockImplementation(() => {
-      const q: any = {
-        then: (ok: (v: unknown) => void) => ok({ data: [{ ...row, jam_entries: [{ count: entry_count }] }], error: null }),
-      }
-      for (const method of ["select", "eq", "gt", "lt", "order", "limit"]) q[method] = () => q
-      return q
+    mocks.getUser.mockResolvedValue({ data: { user: { id: "u1", email: "student@example.com" } } })
+    setupTables({
+      profiles: { one: { role: "student" }, many: [] },
+      course_enrollments: { one: { course_id: "c1" }, many: [{ course_id: "c1" }] },
+      user_subscriptions: { one: null, many: [] },
+      lesson_progress: { one: null, many: [{ lesson_id: "l1", course_id: "c1", is_completed: true }] },
+      course_modules: { one: null, many: [{ module_id: "m1", course_id: "c1", order_index: 1 }] },
+      lessons: { one: null, many: [{ lesson_id: "l1", course_id: "c1", module_id: "m1" }] },
+      render_jams: { one: null, many: [{ ...row, jam_entries: [{ count: entry_count }] }] },
     })
     const res = await GET()
     expect(res.status).toBe(200)
-    expect(res.headers.get("Cache-Control")).toContain("s-maxage=60")
+    expect(res.headers.get("Cache-Control")).toBe("no-store")
     expect(await res.json()).toEqual({ jams: [{ ...row, entry_count: 2 }] })
   })
 })

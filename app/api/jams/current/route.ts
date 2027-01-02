@@ -1,12 +1,12 @@
 import { VOTING_HOURS } from "@/lib/gamification/jams"
-import { check, ensureWeeklyJam, getSession, handle } from "@/lib/gamification/play-server"
+import { check, ensureWeeklyJam, handle, requirePlayUser } from "@/lib/gamification/play-server"
 
 export const dynamic = "force-dynamic"
 
-/** Public: names and times of jams that are not finished, for the Student Work page and dashboard notices. */
+/** Unlocked Play users only: names and times of jams that are not finished. */
 export async function GET() {
-  const response = await handle(async () => {
-    const { service } = await getSession()
+  return handle(async () => {
+    const { service } = await requirePlayUser()
     const now = Date.now()
     await ensureWeeklyJam(service, now)
     const rows = check(
@@ -22,7 +22,4 @@ export async function GET() {
       jams: (rows ?? []).map(({ jam_entries, ...jam }) => ({ ...jam, entry_count: jam_entries[0]?.count ?? 0 })),
     }
   })
-  // The answer is the same for every visitor, so the CDN may share it for a minute.
-  if (response.ok) response.headers.set("Cache-Control", "public, max-age=0, s-maxage=60")
-  return response
 }

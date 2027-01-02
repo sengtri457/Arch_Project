@@ -1,10 +1,10 @@
-import { check, ensureWeeklyJam, handle, requireUser } from "@/lib/gamification/play-server"
+import { check, ensureWeeklyJam, handle, requirePlayUser } from "@/lib/gamification/play-server"
 
 export const dynamic = "force-dynamic"
 
 export async function GET() {
   return handle(async () => {
-    const { service } = await requireUser()
+    const { service } = await requirePlayUser()
     await ensureWeeklyJam(service, Date.now())
     const jams = check(
       await service
