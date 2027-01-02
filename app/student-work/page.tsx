@@ -3,7 +3,6 @@
 import { useState } from "react"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
-import { JamBanner } from "@/components/play/jam-notice"
 import { useStudentWorkList } from "@/lib/react-query/hooks/use-student-work"
 import { getMediaUrl } from "@/lib/utils"
 import Link from "next/link"
@@ -69,7 +68,6 @@ export default function StudentWorkListingPage() {
 
         {/* Filter & Listing Section */}
         <section className="py-16 container mx-auto px-6 max-w-7xl">
-          <JamBanner className="mb-10" />
           <div className="flex flex-col gap-6 mb-12 border-b border-zinc-900 pb-8">
             <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
               

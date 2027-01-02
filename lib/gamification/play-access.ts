@@ -1,3 +1,5 @@
+import { hasPlanAccessToCourse, type ActiveSubscriptionSummary } from "./server-access"
+
 export interface ChapterRow {
   module_id: string
   course_id: string
@@ -10,10 +12,33 @@ export interface ChapterLessonRow {
   module_id: string | null
 }
 
+export interface PlayAccessCourseRow {
+  course_id: string
+  slug: string
+  required_plan_id: number | null
+}
+
 export interface PlayAccess {
   unlocked: boolean
-  /** Where a locked student should go to finish a chapter. */
+  /** True when the student has at least one active enrolled or subscribed course. */
+  hasCourseAccess: boolean
+  /** Where a locked student should go to enroll or finish a chapter. */
   continueHref: string
+}
+
+export function filterAccessibleCourseIds(
+  courses: PlayAccessCourseRow[],
+  enrolledCourseIds: Set<string>,
+  subscription: ActiveSubscriptionSummary | null | undefined,
+  now = new Date()
+): Set<string> {
+  const accessible = new Set<string>(enrolledCourseIds)
+  for (const course of courses) {
+    if (hasPlanAccessToCourse(course, subscription, now)) {
+      accessible.add(course.course_id)
+    }
+  }
+  return accessible
 }
 
 /**

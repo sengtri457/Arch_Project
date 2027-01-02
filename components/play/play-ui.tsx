@@ -16,12 +16,10 @@ import "./play.css"
 interface PlayPageProps {
   title: string
   intro: string
-  /** Set for pages that stay open before the student finishes a chapter. */
-  alwaysOpen?: boolean
   children: ReactNode
 }
 
-export function PlayPage({ title, intro, alwaysOpen = false, children }: PlayPageProps) {
+export function PlayPage({ title, intro, children }: PlayPageProps) {
   const pathname = usePathname()
   const { unlocked, isLoading } = usePlayAccess()
   return (
@@ -44,7 +42,7 @@ export function PlayPage({ title, intro, alwaysOpen = false, children }: PlayPag
                 )}
               >
                 {page.label}
-                {!unlocked && !isLoading && !page.open && (
+                {!unlocked && !isLoading && (
                   <>
                     <Lock className="ml-1.5 inline h-3.5 w-3.5" aria-hidden="true" />
                     <span className="sr-only"> (locked)</span>
@@ -54,7 +52,9 @@ export function PlayPage({ title, intro, alwaysOpen = false, children }: PlayPag
             )
           })}
         </nav>
-        <MotionPreferences>{alwaysOpen ? children : <PlayGate>{children}</PlayGate>}</MotionPreferences>
+        <MotionPreferences>
+          <PlayGate>{children}</PlayGate>
+        </MotionPreferences>
       </div>
       <Footer />
     </main>

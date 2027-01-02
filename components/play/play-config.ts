@@ -1,10 +1,10 @@
 import { cn } from "@/lib/utils"
 
-/** `open` pages need no finished chapter. */
-export const PLAY_PAGES: { href: string; label: string; text: string; open?: boolean }[] = [
-  { href: "/skill-tree", label: "Skill Tree", text: "See how your courses connect and collect files from finished chapters.", open: true },
+/** All Play sections require active course access and one finished chapter. */
+export const PLAY_PAGES: { href: string; label: string; text: string }[] = [
+  { href: "/skill-tree", label: "Skill Tree", text: "See how your courses connect and collect files from finished chapters." },
   { href: "/arcade", label: "Hotkey Arcade", text: "Name shortcuts against the clock. Pass a drill each day for XP." },
-  { href: "/jams", label: "Render Jams", text: "One brief, 48 hours. Submit a render, then vote for a favorite.", open: true },
+  { href: "/jams", label: "Render Jams", text: "One brief, 48 hours. Submit a render, then vote for a favorite." },
   { href: "/quest", label: "Portfolio Quest", text: "Build a public portfolio and share the badges you earn." },
 ]
 

@@ -16,7 +16,6 @@ import { ImageUpload } from "./image-upload"
 import { cardClass, inputClass, primaryButton, secondaryButton } from "./play-config"
 import { LoadingBlock, Notice, SignInNotice } from "./play-ui"
 import { RenderReveal } from "./render-reveal"
-import { usePlayAccess } from "./use-play-access"
 
 interface Jam {
   jam_id: string
@@ -232,7 +231,6 @@ function SubmitForm({ jamId, userId, entry }: { jamId: string; userId: string; e
 
 export function JamDetail({ jamId }: { jamId: string }) {
   const { user, loading } = useAuth()
-  const access = usePlayAccess()
   const now = useNow()
   const queryClient = useQueryClient()
   const { data, isLoading, error } = useQuery({
@@ -289,18 +287,7 @@ export function JamDetail({ jamId }: { jamId: string }) {
         </section>
       )}
 
-      {phase === "live" &&
-        !access.isLoading &&
-        (access.unlocked ? (
-          <SubmitForm jamId={jamId} userId={user.id} entry={myEntry} />
-        ) : (
-          <Notice>
-            Finish all lessons in one chapter of a course to enter this jam. You can vote when the time to submit ends.{" "}
-            <Link href={access.continueHref} className="font-semibold text-[#9ACD32] underline underline-offset-4">
-              Go to my course
-            </Link>
-          </Notice>
-        ))}
+      {phase === "live" && <SubmitForm jamId={jamId} userId={user.id} entry={myEntry} />}
       {vote.error && <Notice tone="error">{vote.error.message}</Notice>}
 
       {gallery && (

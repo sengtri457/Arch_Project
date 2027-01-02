@@ -1,16 +1,25 @@
-import { ApiError, check, getSession, handle } from "@/lib/gamification/play-server"
+import { ApiError, check, handle, requirePlayUser, requireUser } from "@/lib/gamification/play-server"
 import { checkStudentCourseEntitlement, isUuid } from "@/lib/gamification/server-access"
 import type { SkillTreeCourse } from "@/lib/gamification/skill-tree"
 import { loadCourseProgression } from "@/lib/gamification/xp-service"
 
 export const dynamic = "force-dynamic"
 
-/** All published courses, or one with ?courseId=. Loot file links are never included. */
+/**
+ * Full skill tree requires Play unlock.
+ * Single-course mode (?courseId=) checks course entitlement so enrolled students can use LootVault before finishing Chapter 1.
+ * Loot file links are never included.
+ */
 export async function GET(request: Request) {
   return handle(async () => {
-    const { user, service } = await getSession()
     const courseId = new URL(request.url).searchParams.get("courseId")
     if (courseId && !isUuid(courseId)) throw new ApiError(400, "Invalid courseId")
+
+    const { user, service } = courseId ? await requireUser() : await requirePlayUser()
+    if (courseId) {
+      const courseAccess = await checkStudentCourseEntitlement(service, user, courseId)
+      if (!courseAccess.hasAccess) throw new ApiError(403, "Enroll in this course first")
+    }
 
     let query = service
       .from("courses")
