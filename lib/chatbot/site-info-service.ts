@@ -81,7 +81,7 @@ export const ARCHTIPSBOX_SITE_PROFILE: Readonly<ArchTipsBoxSiteProfile> = Object
     "Studio Portfolio Showcase (/projects)",
     "Student Work Gallery (/student-work)",
     "Subscription Pricing (/pricing)",
-    "Interactive Play Hub: Hotkey Arcade, Weekly Render Jams, Quests & Skill Tree (/play). Students unlock it after finishing the lessons in one course chapter. Anyone with an account can see the jams and vote; the Skill Tree is open to everyone",
+    "Interactive Play Hub: Skill Tree, Hotkey Arcade, Weekly Render Jams & Portfolio Quest (/play). All Play tabs unlock after a student enrolls in or subscribes to a course and finishes all lessons in one chapter.",
     "Media Library (/media)",
   ]),
 })
