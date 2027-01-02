@@ -1,202 +1,132 @@
 "use client"
 
 import { useState } from "react"
-import { useActiveDevices, useRevokeDevice } from "@/lib/react-query/hooks/use-devices"
+import { Laptop, Loader2, Monitor, Smartphone, Tablet } from "lucide-react"
+import { useActiveDevices, useRevokeDevice, type ActiveDevice } from "@/lib/react-query/hooks/use-devices"
 import { getDeviceId } from "@/lib/device"
-import { Button } from "@/components/ui/button"
-import {
-  Laptop,
-  Monitor,
-  Smartphone,
-  Tablet,
-  ShieldCheck,
-  Trash2,
-  Loader2,
-  AlertCircle,
-  CheckCircle2,
-  Radio,
-} from "lucide-react"
+import { cn } from "@/lib/utils"
+import { dangerClass, FeedbackText, outlineClass, SettingsSection, type Feedback } from "./settings-ui"
 
-interface ActiveDevicesCardProps {
-  userId: string
-}
+const MAX_DEVICES = 2
 
-function getDeviceIcon(deviceName?: string | null, userAgent?: string | null) {
-  const combined = `${deviceName || ""} ${userAgent || ""}`.toLowerCase()
-  if (combined.includes("iphone") || combined.includes("android") || combined.includes("mobile")) {
-    return Smartphone
-  }
-  if (combined.includes("ipad") || combined.includes("tablet")) {
-    return Tablet
-  }
-  if (combined.includes("mac") || combined.includes("laptop")) {
-    return Laptop
-  }
+function getDeviceIcon(device: ActiveDevice) {
+  const text = `${device.device_name || ""} ${device.user_agent || ""}`.toLowerCase()
+  if (/ipad|tablet/.test(text)) return Tablet
+  if (/iphone|android|mobile/.test(text)) return Smartphone
+  if (/mac|laptop/.test(text)) return Laptop
   return Monitor
 }
 
-function formatRelativeTime(dateString: string) {
-  try {
-    const diffMs = Date.now() - new Date(dateString).getTime()
-    const diffSecs = Math.floor(diffMs / 1000)
-    if (diffSecs < 60) return "Active just now"
-    const diffMins = Math.floor(diffSecs / 60)
-    if (diffMins < 60) return `Active ${diffMins}m ago`
-    const diffHours = Math.floor(diffMins / 60)
-    if (diffHours < 24) return `Active ${diffHours}h ago`
-    const diffDays = Math.floor(diffHours / 24)
-    if (diffDays === 1) return "Active yesterday"
-    return `Active ${diffDays} days ago`
-  } catch {
-    return "Recently active"
-  }
+function formatLastActive(dateString: string): string {
+  const minutes = Math.floor((Date.now() - new Date(dateString).getTime()) / 60_000)
+  if (Number.isNaN(minutes)) return "Used recently"
+  if (minutes < 1) return "Used just now"
+  if (minutes < 60) return `Used ${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `Used ${hours} ${hours === 1 ? "hour" : "hours"} ago`
+  const days = Math.floor(hours / 24)
+  return days === 1 ? "Used yesterday" : `Used ${days} days ago`
 }
 
-export function ActiveDevicesCard({ userId }: ActiveDevicesCardProps) {
-  const { data: devices = [], isLoading, error } = useActiveDevices(userId)
-  const revokeMutation = useRevokeDevice(userId)
-  const [revokingId, setRevokingId] = useState<string | null>(null)
-  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null)
+export function ActiveDevicesCard({ userId }: { userId: string }) {
+  const { data: devices = [], isLoading, error, refetch } = useActiveDevices(userId)
+  const remove = useRevokeDevice(userId)
+  const [askingId, setAskingId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<Feedback>(null)
+  const currentDeviceId = getDeviceId()
 
-  const currentDeviceId = typeof window !== "undefined" ? getDeviceId() : ""
-
-  const handleRevoke = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to sign out "${name || "this device"}"?`)) {
-      return
-    }
-
-    setRevokingId(id)
+  const handleRemove = async (device: ActiveDevice) => {
     setFeedback(null)
-
     try {
-      await revokeMutation.mutateAsync(id)
-      setFeedback({ kind: "ok", text: "Device session revoked successfully." })
+      await remove.mutateAsync(device.id)
+      setFeedback({ kind: "ok", text: `${device.device_name || "Device"} removed.` })
     } catch (err: any) {
-      setFeedback({ kind: "error", text: err.message || "Failed to revoke device session." })
+      setFeedback({ kind: "error", text: err.message || "We could not remove this device. Try again." })
     } finally {
-      setRevokingId(null)
+      setAskingId(null)
     }
   }
 
   return (
-    <section id="devices" className="bg-zinc-900/40 border border-zinc-800/60 rounded-2xl p-6 scroll-mt-28">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5" style={{ color: "#9ACD32" }} />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-300">
-            Registered Active Devices
-          </h2>
-        </div>
-        <span className="text-xs px-2.5 py-1 rounded-full font-mono bg-zinc-800 text-zinc-300 border border-zinc-700/60 w-fit">
-          {devices.length} / 2 Devices
-        </span>
-      </div>
-
-      <p className="text-xs text-zinc-400 mb-6">
-        To prevent account sharing and protect your 3D Masterclass content, ArchTipsBox allows up to 2 active workstations or devices simultaneously.
-      </p>
-
-      {feedback && (
-        <div
-          className={`mb-5 p-3 rounded-xl border flex items-center gap-2 text-xs ${
-            feedback.kind === "ok"
-              ? "bg-green-950/30 border-green-900/50 text-green-400"
-              : "bg-red-950/30 border-red-900/50 text-red-400"
-          }`}
-        >
-          {feedback.kind === "ok" ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          {feedback.text}
-        </div>
-      )}
-
+    <SettingsSection
+      id="devices"
+      title="Your devices"
+      text={`You can watch lessons on ${MAX_DEVICES} devices. Remove one to make room for another.`}
+    >
       {isLoading ? (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
+        <div role="status" className="h-20 animate-pulse rounded-[6px] bg-white/5">
+          <span className="sr-only">Loading your devices</span>
         </div>
       ) : error ? (
-        <div className="p-4 rounded-xl border border-red-900/30 bg-red-950/20 text-red-400 text-xs">
-          Unable to load active devices.
-        </div>
-      ) : devices.length === 0 ? (
-        <div className="text-center py-8 text-zinc-500 text-xs border border-dashed border-zinc-800 rounded-xl">
-          No registered devices yet. When you watch a lesson, your device is securely registered here.
+        <div role="alert" className="flex flex-wrap items-center gap-4 text-sm text-red-300">
+          We could not load your devices.
+          <button type="button" className={outlineClass} onClick={() => void refetch()}>Try again</button>
         </div>
       ) : (
-        <div className="space-y-3">
-          {devices.map((device) => {
-            const Icon = getDeviceIcon(device.device_name, device.user_agent)
-            const isCurrent = device.device_id === currentDeviceId
-            const isRevoking = revokingId === device.id
+        <>
+          <div className="flex items-center gap-3 text-sm text-zinc-300">
+            <span className="flex gap-1" aria-hidden="true">
+              {Array.from({ length: MAX_DEVICES }, (_, i) => (
+                <span key={i} className={cn("h-2 w-8 rounded-full", i < devices.length ? "bg-[#9ACD32]" : "bg-white/15")} />
+              ))}
+            </span>
+            {devices.length} of {MAX_DEVICES} devices used
+          </div>
 
-            return (
-              <div
-                key={device.id}
-                className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border transition-colors gap-3 ${
-                  isCurrent
-                    ? "bg-zinc-950/80 border-[#9ACD32]/40"
-                    : "bg-zinc-950/40 border-zinc-800/60"
-                }`}
-              >
-                <div className="flex items-start sm:items-center gap-3.5">
-                  <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${
-                      isCurrent
-                        ? "bg-[#9ACD32]/10 border-[#9ACD32]/30 text-[#9ACD32]"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-400"
-                    }`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-sm text-white">
-                        {device.device_name || "Workstation / Browser"}
-                      </span>
-                      {isCurrent && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9ACD32] bg-[#9ACD32]/10 border border-[#9ACD32]/30 px-2 py-0.5 rounded-full">
-                          <Radio className="w-2.5 h-2.5 animate-pulse" />
-                          This Device
-                        </span>
-                      )}
+          {devices.length === 0 ? (
+            <p className="mt-4 text-sm leading-relaxed text-zinc-400">
+              No devices yet. This device is added when you watch your first lesson.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-white/10 rounded-[6px] border border-white/10">
+              {devices.map((device) => {
+                const Icon = getDeviceIcon(device)
+                const asking = askingId === device.id
+                const name = device.device_name || "Unknown device"
+                return (
+                  <li key={device.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                    <div className="flex min-w-0 flex-1 items-center gap-4">
+                      <Icon className="size-6 shrink-0 text-zinc-300" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="font-medium text-white">{name}</p>
+                        <p className="text-sm text-zinc-400">
+                          {device.device_id === currentDeviceId && <span className="text-[#9ACD32]">This device. </span>}
+                          {formatLastActive(device.last_active_at)}
+                          {device.ip_address && <span className="break-all">, IP {device.ip_address}</span>}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-zinc-500 mt-1">
-                      <span>{formatRelativeTime(device.last_active_at)}</span>
-                      {device.ip_address && (
-                        <>
-                          <span>•</span>
-                          <span className="font-mono text-[11px]">{device.ip_address}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center self-end sm:self-center">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isRevoking}
-                    onClick={() => handleRevoke(device.id, device.device_name || "Device")}
-                    className="border-zinc-800 hover:border-red-900/60 hover:bg-red-950/20 hover:text-red-400 text-zinc-400 text-xs transition-all h-8 px-3"
-                  >
-                    {isRevoking ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                    {asking ? (
+                      <div className="flex gap-2">
+                        <button type="button" autoFocus className={dangerClass} disabled={remove.isPending} onClick={() => void handleRemove(device)}>
+                          {remove.isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                          Yes, remove
+                        </button>
+                        <button type="button" className={outlineClass} disabled={remove.isPending} onClick={() => setAskingId(null)}>
+                          Cancel
+                        </button>
+                      </div>
                     ) : (
-                      <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${name}`}
+                        className={cn(outlineClass, "self-start sm:self-center")}
+                        onClick={() => {
+                          setFeedback(null)
+                          setAskingId(device.id)
+                        }}
+                      >
+                        Remove
+                      </button>
                     )}
-                    {isCurrent ? "Sign out" : "Revoke"}
-                  </Button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </>
       )}
-    </section>
+      <FeedbackText feedback={feedback} />
+    </SettingsSection>
   )
 }

@@ -27,7 +27,7 @@ export function ChatHeader({ canReset, courseSlug, onReset, onClose }: ChatHeade
   return (
     <header className="flex items-center gap-3 border-b border-zinc-800 py-2.5 pl-4 pr-2">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#9ACD32]/60 bg-zinc-900">
-        <ChatBot part="head" size={36} />
+        <ChatBot part="head" size={40} />
       </span>
       <div className="min-w-0 flex-1">
         <h2 id="chat-title" className="truncate text-sm font-semibold text-white">

@@ -16,6 +16,7 @@ import { ImageUpload } from "./image-upload"
 import { cardClass, inputClass, primaryButton, secondaryButton } from "./play-config"
 import { LoadingBlock, Notice, SignInNotice } from "./play-ui"
 import { RenderReveal } from "./render-reveal"
+import { usePlayAccess } from "./use-play-access"
 
 interface Jam {
   jam_id: string
@@ -111,13 +112,16 @@ function JamFacade({ jam, now, className }: { jam: Jam; now: number; className?:
 }
 
 export function JamList() {
+  const { user, loading } = useAuth()
   const now = useNow()
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.play.jams,
     queryFn: () => fetchJson<{ jams: Jam[] }>("/api/jams"),
+    enabled: Boolean(user),
   })
 
-  if (isLoading) return <LoadingBlock />
+  if (loading || isLoading) return <LoadingBlock />
+  if (!user) return <SignInNotice>Create a free account or sign in to see the jams and vote.</SignInNotice>
   if (error) return <Notice tone="error">{error.message}</Notice>
   if (!data?.jams.length) return <Notice>No jams are scheduled yet. Check back for the next weekend brief.</Notice>
 
@@ -228,12 +232,13 @@ function SubmitForm({ jamId, userId, entry }: { jamId: string; userId: string; e
 
 export function JamDetail({ jamId }: { jamId: string }) {
   const { user, loading } = useAuth()
+  const access = usePlayAccess()
   const now = useNow()
   const queryClient = useQueryClient()
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.play.jam(jamId, user?.id ?? "none"),
     queryFn: () => fetchJson<JamDetailData>(`/api/jams/${jamId}`),
-    enabled: !loading,
+    enabled: Boolean(user),
     refetchInterval: 60_000,
   })
   const vote = useMutation({
@@ -243,6 +248,7 @@ export function JamDetail({ jamId }: { jamId: string }) {
   })
 
   if (loading || isLoading) return <LoadingBlock className="h-96" />
+  if (!user) return <SignInNotice>Create a free account or sign in to see this jam and vote.</SignInNotice>
   if (error || !data) return <Notice tone="error">{error?.message ?? "Jam not found"}</Notice>
 
   const { jam, entries, entryCount, myVote } = data
@@ -284,12 +290,17 @@ export function JamDetail({ jamId }: { jamId: string }) {
       )}
 
       {phase === "live" &&
-        (user ? (
+        !access.isLoading &&
+        (access.unlocked ? (
           <SubmitForm jamId={jamId} userId={user.id} entry={myEntry} />
         ) : (
-          <SignInNotice>You need an account to enter this jam.</SignInNotice>
+          <Notice>
+            Finish all lessons in one chapter of a course to enter this jam. You can vote when the time to submit ends.{" "}
+            <Link href={access.continueHref} className="font-semibold text-[#9ACD32] underline underline-offset-4">
+              Go to my course
+            </Link>
+          </Notice>
         ))}
-      {phase === "voting" && !user && <SignInNotice>You need an account to vote.</SignInNotice>}
       {vote.error && <Notice tone="error">{vote.error.message}</Notice>}
 
       {gallery && (
@@ -329,7 +340,6 @@ export function JamDetail({ jamId }: { jamId: string }) {
                         {entry.votes} {entry.votes === 1 ? "vote" : "votes"}
                       </span>
                     ) : (
-                      user &&
                       !entry.isMine && (
                         <button
                           type="button"

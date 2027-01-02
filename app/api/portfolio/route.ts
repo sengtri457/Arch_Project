@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { ApiError, check, handle, readJson, requireUser, syncBadges } from "@/lib/gamification/play-server"
+import { ApiError, check, handle, readJson, requirePlayUser, syncBadges } from "@/lib/gamification/play-server"
 import {
   buildPortfolioQuest,
   HANDLE_REGEX,
@@ -7,6 +7,7 @@ import {
   MAX_PORTFOLIO_ITEMS,
   type PortfolioRow,
 } from "@/lib/gamification/portfolio"
+import { loadHiddenIds, loadRendersNeeded } from "@/lib/gamification/portfolio-store"
 import { isUuid } from "@/lib/gamification/server-access"
 import { PLAY_XP } from "@/lib/gamification/types"
 import { awardXpEvent } from "@/lib/gamification/xp-service"
@@ -14,7 +15,7 @@ import { awardXpEvent } from "@/lib/gamification/xp-service"
 export const dynamic = "force-dynamic"
 
 async function loadState(service: SupabaseClient, studentId: string) {
-  const [portfolioRes, itemsRes, { badges }] = await Promise.all([
+  const [portfolioRes, itemsRes, { badges }, rendersNeeded, hidden] = await Promise.all([
     service.from("portfolios").select("handle, headline, bio, is_public").eq("student_id", studentId).maybeSingle(),
     service
       .from("portfolio_items")
@@ -22,10 +23,19 @@ async function loadState(service: SupabaseClient, studentId: string) {
       .eq("student_id", studentId)
       .order("created_at"),
     syncBadges(service, studentId),
+    loadRendersNeeded(service),
+    loadHiddenIds(service, [studentId]),
   ])
   const portfolio = check(portfolioRes) as PortfolioRow | null
-  const items = check(itemsRes) ?? []
-  const quest = buildPortfolioQuest({ portfolio, itemCount: items.length, badgeCount: badges.length })
+  const items = (check(itemsRes) ?? []).map((item) => ({ ...item, is_hidden: hidden.has(item.item_id) }))
+  const isHidden = hidden.has(studentId)
+  const quest = buildPortfolioQuest({
+    portfolio,
+    itemCount: items.filter((item) => !item.is_hidden).length,
+    badgeIds: badges.map((badge) => badge.badge_id),
+    rendersNeeded,
+    isHidden,
+  })
   const xp = quest.completed
     ? await awardXpEvent(service, {
         studentId,
@@ -34,19 +44,19 @@ async function loadState(service: SupabaseClient, studentId: string) {
         xpAmount: PLAY_XP.portfolio_quest_completed,
       })
     : null
-  return { portfolio, items, quest, xpAwarded: xp?.awarded ? xp.xpAmount : 0 }
+  return { portfolio, isHidden, items, quest, xpAwarded: xp?.awarded ? xp.xpAmount : 0 }
 }
 
 export async function GET() {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     return loadState(service, user.id)
   })
 }
 
 export async function PUT(request: Request) {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     const body = await readJson(request)
     const handleName = String(body.handle ?? "").trim().toLowerCase()
     if (!HANDLE_REGEX.test(handleName)) {
@@ -68,7 +78,7 @@ export async function PUT(request: Request) {
 
 export async function POST(request: Request) {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     const body = await readJson(request)
     const title = String(body.title ?? "").trim().slice(0, 100)
     if (!title) throw new ApiError(400, "Give your render a title")
@@ -94,7 +104,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   return handle(async () => {
-    const { user, service } = await requireUser()
+    const { user, service } = await requirePlayUser()
     const itemId = new URL(request.url).searchParams.get("itemId") ?? ""
     if (!isUuid(itemId)) throw new ApiError(400, "Invalid itemId")
     check(await service.from("portfolio_items").delete().eq("item_id", itemId).eq("student_id", user.id))

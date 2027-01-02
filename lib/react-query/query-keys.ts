@@ -26,6 +26,7 @@ export const queryKeys = {
     stats: (userId: string) => ["dashboard", "stats", userId] as const,
     certificates: (userId: string) => ["dashboard", "certificates", userId] as const,
     subscription: (userId: string) => ["dashboard", "subscription", userId] as const,
+    groups: (userId: string) => ["dashboard", "groups", userId] as const,
     labProgress: (userId: string, courseId: string) => ["dashboard", "labs", userId, courseId] as const,
   },
   classroom: {
@@ -77,12 +78,14 @@ export const queryKeys = {
   play: {
     arcade: (userId: string, software: string) => ["play", "arcade", userId, software] as const,
     jams: ["play", "jams"] as const,
+    currentJams: ["play", "currentJams"] as const,
     jam: (jamId: string, userId: string) => ["play", "jam", jamId, userId] as const,
     badges: (userId: string) => ["play", "badges", userId] as const,
     portfolio: (userId: string) => ["play", "portfolio", userId] as const,
     skillTree: (userId: string, courseId?: string) => ["play", "skillTree", userId, courseId ?? "all"] as const,
   },
   gamification: {
+    playAccess: (userId: string) => ["gamification", "playAccess", userId] as const,
     summary: (userId: string) => ["gamification", "summary", userId] as const,
     progression: (userId: string, courseId: string) => ["gamification", "progression", userId, courseId] as const,
     quiz: (userId: string, moduleId: string) => ["gamification", "quiz", userId, moduleId] as const,

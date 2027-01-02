@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { inputClass, primaryButton, secondaryButton } from "@/components/play/play-config"
+import { inputClass, primaryButton, secondaryButton } from "./form-classes"
 import { Notice } from "@/components/play/play-ui"
 import { fetchJson } from "@/lib/fetch-json"
 import { getJamPhase, JAM_HOURS, nextWeekendStart, VOTING_HOURS } from "@/lib/gamification/jams"
@@ -81,7 +81,7 @@ export function JamsPanel() {
       </div>
 
       <form
-        className="grid gap-4 rounded-xl border border-zinc-800 p-5 md:grid-cols-2"
+        className="grid gap-4 rounded-[6px] border border-white/10 p-5 md:grid-cols-2"
         onSubmit={(e: FormEvent) => {
           e.preventDefault()
           save.mutate()
@@ -127,7 +127,7 @@ export function JamsPanel() {
 
       {error && <Notice tone="error">{error.message}</Notice>}
       {actionError && <Notice tone="error">{actionError.message}</Notice>}
-      {isLoading && <div role="status" aria-label="Loading" className="h-60 animate-pulse rounded-xl bg-zinc-900" />}
+      {isLoading && <div role="status" aria-label="Loading" className="h-60 animate-pulse rounded-[6px] bg-[#171223]" />}
       {data?.jams.length === 0 && <Notice>No jams yet. Create the first one above.</Notice>}
 
       <ul className="space-y-5">
@@ -135,7 +135,7 @@ export function JamsPanel() {
           const phase = getJamPhase(jam, dataUpdatedAt)
           const canPick = phase === "voting" || phase === "closed"
           return (
-            <li key={jam.jam_id} className="rounded-xl border border-zinc-800 p-5">
+            <li key={jam.jam_id} className="rounded-[6px] border border-white/10 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-bold text-white">{jam.title}</h3>
@@ -173,13 +173,13 @@ export function JamsPanel() {
                 </div>
               </div>
               {jam.entries.length === 0 ? (
-                <p className="mt-4 text-sm text-zinc-500">No entries yet.</p>
+                <p className="mt-4 text-sm text-zinc-400">No entries yet.</p>
               ) : (
                 <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {jam.entries.map((entry) => {
                     const isWinner = jam.winner_entry_id === entry.entry_id
                     return (
-                      <li key={entry.entry_id} className={cn("overflow-hidden rounded-xl border border-zinc-800", isWinner && "border-[#9ACD32]", entry.is_hidden && "opacity-60")}>
+                      <li key={entry.entry_id} className={cn("overflow-hidden rounded-[6px] border border-white/10", isWinner && "border-[#9ACD32]", entry.is_hidden && "opacity-60")}>
                         <img src={entry.image_url} alt={`${entry.title} by ${entry.author}`} loading="lazy" className="aspect-video w-full object-cover" />
                         <div className="space-y-3 p-4">
                           <div>

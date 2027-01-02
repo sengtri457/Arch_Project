@@ -6,8 +6,7 @@ import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
 import { useAuth } from "@/components/auth-provider"
 import { Button } from "@/components/ui/button"
-import { Navigation } from "@/components/navigation"
-import { Footer } from "@/components/footer"
+import { AdminShell } from "@/components/admin/admin-shell"
 import { ArrowLeft, Plus, Trash2, Upload, Loader2, Globe } from "lucide-react"
 import { getMediaUrl } from "@/lib/utils"
 import { CourseShowcaseManager } from "@/components/admin/course-showcase-manager"
@@ -16,8 +15,8 @@ import Swal from "sweetalert2"
 
 const MySwal = Swal.mixin({
   customClass: {
-    confirmButton: 'bg-primary text-black font-bold px-6 py-2 rounded-xl mx-2',
-    cancelButton: 'bg-zinc-800 text-white font-bold px-6 py-2 rounded-xl mx-2'
+    confirmButton: 'bg-primary text-black font-bold px-6 py-2 rounded-[6px] mx-2',
+    cancelButton: 'bg-zinc-800 text-white font-bold px-6 py-2 rounded-[6px] mx-2'
   },
   buttonsStyling: false
 })
@@ -234,20 +233,18 @@ export default function NewCoursePage() {
 
   if (loading || !user || profile?.role !== 'admin') {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+      <div className="min-h-screen bg-[#090612] flex items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-primary" style={{ borderTopColor: '#9ACD32' }} />
       </div>
     )
   }
 
   return (
-    <main className="min-h-screen flex flex-col justify-between" style={{ backgroundColor: '#060010' }}>
-      <Navigation />
-
-      <div className="flex-grow container mx-auto px-6 py-24 md:py-32 max-w-5xl relative">
+    <AdminShell active="courses" narrow>
+      <div>
         <div className="flex items-center gap-3 mb-8">
           <Link href="/admin?tab=courses">
-            <Button variant="ghost" className="text-zinc-400 hover:text-white p-2 rounded-xl border border-zinc-800">
+            <Button variant="ghost" className="text-zinc-400 hover:text-white p-2 rounded-[6px] border border-white/10">
               <ArrowLeft className="w-5 h-5" />
             </Button>
           </Link>
@@ -257,85 +254,85 @@ export default function NewCoursePage() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-zinc-900/40 border border-zinc-800 p-8 rounded-3xl space-y-8 backdrop-blur-md">
+        <form onSubmit={handleSubmit} className="bg-[#0e0a18] border border-white/10 p-8 rounded-[6px] space-y-8 backdrop-blur-md">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Title */}
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Course Title</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Course Title</label>
               <input
                 type="text"
                 required
                 value={courseForm.title}
                 onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. Photoshop Masterclass"
               />
             </div>
 
             {/* Slug */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5 font-mono">Slug (URL string)</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Slug (URL string)</label>
               <input
                 type="text"
                 required
                 value={courseForm.slug}
                 onChange={(e) => setCourseForm({ ...courseForm, slug: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. photoshop-masterclass"
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 title="Lowercase letters, numbers, and hyphens only."
               />
-              <p className="text-[10px] text-zinc-500 mt-1">Used for the URL path. No spaces or uppercase letters allowed.</p>
+              <p className="text-xs text-zinc-400 mt-1">Used for the URL path. No spaces or uppercase letters allowed.</p>
             </div>
 
             {/* Price */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Price (USD)</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Price (USD)</label>
               <input
                 type="number"
                 step="0.01"
                 required
                 value={courseForm.price}
                 onChange={(e) => setCourseForm({ ...courseForm, price: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="49.99"
               />
             </div>
 
             {/* Instructor */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Instructor Name</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Instructor Name</label>
               <input
                 type="text"
                 required
                 value={courseForm.instructor}
                 onChange={(e) => setCourseForm({ ...courseForm, instructor: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. Bun Sambath"
               />
             </div>
 
             {/* Category */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Category Group</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Category Group</label>
               <input
                 type="text"
                 required
                 value={courseForm.courseCategory}
                 onChange={(e) => setCourseForm({ ...courseForm, courseCategory: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. Post-Production"
               />
-              <p className="text-[10px] text-zinc-500 mt-1">Filters courses by this tag on the catalog page.</p>
+              <p className="text-xs text-zinc-400 mt-1">Filters courses by this tag on the catalog page.</p>
             </div>
 
             {/* Level */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Difficulty Level</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Difficulty Level</label>
               <select
                 value={courseForm.level}
                 onChange={(e) => setCourseForm({ ...courseForm, level: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
               >
                 <option>Beginner</option>
                 <option>Intermediate</option>
@@ -345,50 +342,50 @@ export default function NewCoursePage() {
 
             {/* Duration */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Duration</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Duration</label>
               <input
                 type="text"
                 required
                 value={courseForm.duration}
                 onChange={(e) => setCourseForm({ ...courseForm, duration: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. 6 weeks"
               />
             </div>
 
             {/* Lessons */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5 font-mono">Lessons Count</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Lessons Count</label>
               <input
                 type="number"
                 required
                 value={courseForm.lessons}
                 onChange={(e) => setCourseForm({ ...courseForm, lessons: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. 45"
               />
             </div>
 
             {/* Software Used */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Software Used</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Software Used</label>
               <input
                 type="text"
                 required
                 value={courseForm.category}
                 onChange={(e) => setCourseForm({ ...courseForm, category: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 placeholder="e.g. Photoshop, Lightroom"
               />
             </div>
 
             {/* Access Requirement */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Access Requirement</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Access Requirement</label>
               <select
                 value={courseForm.requiredPlanId}
                 onChange={(e) => setCourseForm({ ...courseForm, requiredPlanId: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
               >
                 <option value="">Direct purchase only</option>
                 {plans.map((p) => (
@@ -401,11 +398,11 @@ export default function NewCoursePage() {
 
             {/* Visibility */}
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Visibility</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Visibility</label>
               <select
                 value={courseForm.published ? "published" : "draft"}
                 onChange={(e) => setCourseForm({ ...courseForm, published: e.target.value === "published" })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
               >
                 <option value="published">Published (visible to students)</option>
                 <option value="draft">Draft (hidden)</option>
@@ -414,14 +411,14 @@ export default function NewCoursePage() {
 
             {/* Prerequisite Course (Optional) */}
             <div className="md:col-span-2">
-              <label htmlFor="new-prerequisite-course-select" className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+              <label htmlFor="new-prerequisite-course-select" className="block text-sm font-medium text-zinc-300 mb-1.5">
                 Prerequisite Course (Optional)
               </label>
               <select
                 id="new-prerequisite-course-select"
                 value={courseForm.prerequisiteCourseId}
                 onChange={(e) => setCourseForm({ ...courseForm, prerequisiteCourseId: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
               >
                 <option value="">None (Open on purchase)</option>
                 {allCourses.map((c) => (
@@ -430,14 +427,14 @@ export default function NewCoursePage() {
                   </option>
                 ))}
               </select>
-              <p className="text-[10px] text-zinc-500 mt-1">
+              <p className="text-xs text-zinc-400 mt-1">
                 Leave empty to keep this standalone course open on purchase.
               </p>
             </div>
 
             {/* International / Gumroad Checkout URL */}
             <div className="md:col-span-2 space-y-2">
-              <label className="text-xs font-semibold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
                 <Globe className="w-4 h-4 text-sky-400" />
                 International / Gumroad Checkout URL
               </label>
@@ -446,16 +443,16 @@ export default function NewCoursePage() {
                 placeholder="https://archtipsbox.gumroad.com/l/d5masterclass?wanted=true"
                 value={courseForm.gumroadUrl}
                 onChange={(e) => setCourseForm({ ...courseForm, gumroadUrl: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-sky-500 font-mono"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-sky-500"
               />
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-xs text-zinc-400">
                 Direct URL used when international students choose &quot;Cards / Apple Pay&quot; during checkout.
               </p>
             </div>
 
             {/* Image Thumbnail */}
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                 Thumbnail Image (URL or Upload File)
               </label>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -464,7 +461,7 @@ export default function NewCoursePage() {
                   required
                   value={courseForm.image}
                   onChange={(e) => setCourseForm({ ...courseForm, image: e.target.value })}
-                  className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                  className="flex-grow bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                   placeholder="https://images.unsplash.com/..."
                 />
                 <div className="relative shrink-0">
@@ -478,7 +475,7 @@ export default function NewCoursePage() {
                   />
                   <label
                     htmlFor="thumbnail-upload"
-                    className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-zinc-800 h-full ${uploadingThumbnail ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-3 rounded-[6px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-white/10 h-full ${uploadingThumbnail ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     {uploadingThumbnail ? (
                       <>
@@ -495,7 +492,7 @@ export default function NewCoursePage() {
                 </div>
               </div>
               {courseForm.image && (
-                <div className="mt-3 relative w-32 aspect-video rounded-xl overflow-hidden border border-zinc-800 bg-black">
+                <div className="mt-3 relative w-32 aspect-video rounded-[6px] overflow-hidden border border-white/10 bg-black">
                   <img
                     src={getMediaUrl(courseForm.image)}
                     onError={(e) => { e.currentTarget.src = "/placeholder.svg" }}
@@ -507,8 +504,8 @@ export default function NewCoursePage() {
             </div>
 
             {/* Video Introduction */}
-            <div className="md:col-span-2 border-t border-zinc-800 pt-6">
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+            <div className="md:col-span-2 border-t border-white/10 pt-6">
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                 Video Introduction (URL or Video File)
               </label>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -516,7 +513,7 @@ export default function NewCoursePage() {
                   type="text"
                   value={courseForm.introductionUrl}
                   onChange={(e) => setCourseForm({ ...courseForm, introductionUrl: e.target.value })}
-                  className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                  className="flex-grow bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                   placeholder="Paste YouTube, Vimeo, or MP4 URL..."
                 />
                 <div className="relative shrink-0">
@@ -530,7 +527,7 @@ export default function NewCoursePage() {
                   />
                   <label
                     htmlFor="intro-upload"
-                    className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-zinc-800 h-full ${uploadingIntro ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-3 rounded-[6px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-white/10 h-full ${uploadingIntro ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     {uploadingIntro ? (
                       <>
@@ -546,7 +543,7 @@ export default function NewCoursePage() {
                   </label>
                 </div>
               </div>
-              <p className="text-[10px] text-zinc-500 mt-1">
+              <p className="text-xs text-zinc-400 mt-1">
                 Provide an external link (YouTube, Vimeo, MP4 file) or upload an introduction video file from your computer directly.
                 <br />
                 <span className="text-amber-500/90 font-medium font-sans">💡 Tip for Instant Playback:</span> Before uploading, encode the video using H.264 at 720p/1080p, and make sure &quot;Fast Start&quot; (Web Optimized) is checked in your encoder. This moves metadata to the front of the file so users can stream progressive downloads immediately.
@@ -555,28 +552,28 @@ export default function NewCoursePage() {
 
             {/* Description Summary */}
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Description Summary</label>
+              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Description Summary</label>
               <textarea
                 rows={4}
                 required
                 value={courseForm.description}
                 onChange={(e) => setCourseForm({ ...courseForm, description: e.target.value })}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
+                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
                 placeholder="Brief description of the course contents and curriculum..."
               />
             </div>
 
             {/* Dynamic Features List */}
-            <div className="md:col-span-2 border-t border-zinc-800 pt-6">
+            <div className="md:col-span-2 border-t border-white/10 pt-6">
               <div className="flex justify-between items-center mb-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wide">Key Features & Bullet Points</h3>
-                  <p className="text-xs text-zinc-500 mt-0.5">These will render as key bullet features on the course details landing page.</p>
+                  <h3 className="text-sm font-bold text-white">Key Features & Bullet Points</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">These will render as key bullet features on the course details landing page.</p>
                 </div>
                 <Button
                   type="button"
                   onClick={handleAddFeature}
-                  className="bg-zinc-800 hover:bg-zinc-750 text-white font-semibold flex items-center gap-1.5 px-4 py-2 text-xs rounded-xl"
+                  className="bg-zinc-800 hover:bg-zinc-750 text-white font-semibold flex items-center gap-1.5 px-4 py-2 text-xs rounded-[6px]"
                 >
                   <Plus className="w-4 h-4" />
                   Add Feature
@@ -584,7 +581,7 @@ export default function NewCoursePage() {
               </div>
 
               {features.length === 0 ? (
-                <div className="text-center py-8 border border-dashed border-zinc-800 rounded-2xl text-xs text-zinc-500">
+                <div className="text-center py-8 border border-dashed border-white/10 rounded-[6px] text-xs text-zinc-400">
                   No features added yet. Click "Add Feature" above to list key curriculum highlights.
                 </div>
               ) : (
@@ -597,13 +594,13 @@ export default function NewCoursePage() {
                         value={feature}
                         onChange={(e) => handleFeatureChange(idx, e.target.value)}
                         placeholder={`e.g. Advanced post-production workflows (${idx + 1})`}
-                        className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                        className="flex-grow bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                       />
                       <Button
                         type="button"
                         onClick={() => handleRemoveFeature(idx)}
                         variant="ghost"
-                        className="text-red-400 hover:bg-red-950/20 hover:text-red-300 p-3 rounded-xl border border-red-950/30"
+                        className="text-red-400 hover:bg-red-950/20 hover:text-red-300 p-3 rounded-[6px] border border-red-950/30"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -619,16 +616,16 @@ export default function NewCoursePage() {
             />
           </div>
 
-          <div className="flex gap-3 justify-end pt-4 border-t border-zinc-800">
+          <div className="flex gap-3 justify-end pt-4 border-t border-white/10">
             <Link href="/admin?tab=courses">
-              <Button type="button" variant="ghost" className="text-zinc-400 hover:text-white border border-zinc-800 hover:bg-zinc-850 px-6 rounded-xl">
+              <Button type="button" variant="ghost" className="text-zinc-400 hover:text-white border border-white/10 hover:bg-[#171223] px-6 rounded-[6px]">
                 Cancel
               </Button>
             </Link>
             <Button
               type="submit"
               disabled={saving}
-              className="bg-primary text-black font-bold px-8 rounded-xl"
+              className="bg-primary text-black font-bold px-8 rounded-[6px]"
               style={{ backgroundColor: '#9ACD32', color: '#000' }}
             >
               {saving ? "Creating..." : "Create Course"}
@@ -637,7 +634,6 @@ export default function NewCoursePage() {
         </form>
       </div>
 
-      <Footer />
-    </main>
+    </AdminShell>
   )
 }

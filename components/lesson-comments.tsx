@@ -131,17 +131,17 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
   const getRoleBadge = (role: string) => {
     switch (role) {
       case "admin":
-        return <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-red-500/10 text-red-400 border border-red-500/20">Admin</span>
+        return <span className="px-2 py-0.5 text-xs font-bold rounded bg-red-500/10 text-red-400 border border-red-500/20">Admin</span>
       case "instructor":
-        return <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">Instructor</span>
+        return <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">Instructor</span>
       default:
-        return <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-zinc-800 text-zinc-400">Student</span>
+        return <span className="px-2 py-0.5 text-xs font-bold rounded bg-zinc-800 text-zinc-400">Student</span>
     }
   }
 
   if (isLoading) {
     return (
-      <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl flex items-center justify-center py-12 gap-3 text-zinc-400 text-sm">
+      <div className="bg-zinc-950/70 border border-white/10 p-6 rounded-2xl flex items-center justify-center py-12 gap-3 text-zinc-400 text-sm">
         <Loader2 className="w-5 h-5 animate-spin text-[#9ACD32]" />
         <span>Loading discussion...</span>
       </div>
@@ -149,11 +149,11 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
   }
 
   return (
-    <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-6">
-      <div className="flex items-center gap-2 border-b border-zinc-850 pb-4">
+    <div className="bg-zinc-950/70 border border-white/10 p-6 rounded-2xl space-y-6">
+      <div className="flex items-center gap-2 border-b border-white/10 pb-4">
         <MessageSquare className="w-5 h-5 text-[#9ACD32]" />
-        <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300">
-          Q&A & Discussion ({comments.length})
+        <h3 className="text-base font-semibold text-white">
+          Questions and comments ({comments.length})
         </h3>
       </div>
 
@@ -166,7 +166,7 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
             placeholder="Ask a question or share your thoughts about this lesson..."
             value={newCommentContent}
             onChange={(e) => setNewCommentContent(e.target.value)}
-            className="w-full bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 transition-colors resize-none"
+            className="w-full bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 transition-colors resize-none"
           />
           <div className="flex justify-end">
             <Button
@@ -180,12 +180,12 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
               ) : (
                 <Send className="w-3.5 h-3.5" />
               )}
-              Post Comment
+              Post comment
             </Button>
           </div>
         </form>
       ) : (
-        <div className="p-4 bg-zinc-900/10 border border-zinc-850 rounded-xl text-center text-xs text-zinc-500">
+        <div className="p-4 bg-zinc-900/10 border border-white/10 rounded-xl text-center text-xs text-zinc-400">
           Please log in to participate in the discussion.
         </div>
       )}
@@ -193,7 +193,7 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
       {/* Comments List */}
       <div className="space-y-6">
         {rootComments.length === 0 ? (
-          <div className="text-center py-8 text-zinc-500 text-xs">
+          <div className="text-center py-8 text-zinc-400 text-xs">
             No questions or comments yet. Start the conversation!
           </div>
         ) : (
@@ -206,14 +206,14 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
                 profile?.role === "instructor")
 
             return (
-              <div key={comment.comment_id} className="group/item border-b border-zinc-850/30 pb-6 last:border-b-0 last:pb-0">
+              <div key={comment.comment_id} className="group/item border-b border-white/10 pb-6 last:border-b-0 last:pb-0">
                 {/* Root Comment Row */}
                 <div className="flex gap-4 items-start">
                   <div className="w-9 h-9 rounded-full overflow-hidden bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
                     {comment.profiles?.avatar_url ? (
                       <img src={comment.profiles.avatar_url} alt="" className="w-full h-full object-cover" />
                     ) : (
-                      <User className="w-4 h-4 text-zinc-650" />
+                      <User className="w-4 h-4 text-zinc-400" />
                     )}
                   </div>
 
@@ -223,18 +223,18 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
                         {comment.profiles?.full_name || "Academy Member"}
                       </strong>
                       {getRoleBadge(comment.profiles?.role || "student")}
-                      <span className="text-[10px] text-zinc-500">
+                      <span className="text-xs text-zinc-400">
                         {formatDate(comment.created_at)}
                       </span>
                     </div>
 
-                    <p className="text-zinc-300 text-xs leading-relaxed whitespace-pre-line">
+                    <p className="text-zinc-300 text-sm leading-relaxed whitespace-pre-line">
                       {comment.content}
                     </p>
 
                     {/* Actions Row */}
                     {user && (
-                      <div className="flex items-center gap-4 pt-1 text-[11px] text-zinc-500">
+                      <div className="flex items-center gap-4 pt-1 text-xs text-zinc-400">
                         <button
                           onClick={() => {
                             setReplyToCommentId(
@@ -251,7 +251,7 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
                         {canDelete && (
                           <button
                             onClick={() => handleDeleteComment(comment.comment_id)}
-                            className="flex items-center gap-1 hover:text-red-400 text-zinc-600 transition-colors"
+                            className="flex items-center gap-1 hover:text-red-400 text-zinc-400 transition-colors"
                           >
                             <Trash2 className="w-3 h-3" />
                             Delete
@@ -304,7 +304,7 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
 
                 {/* Replies Thread */}
                 {replies.length > 0 && (
-                  <div className="pl-12 space-y-4 border-l border-zinc-850/50 ml-[18px] mt-4">
+                  <div className="pl-12 space-y-4 border-l border-white/10 ml-[18px] mt-4">
                     {replies.map((reply: any) => {
                       const canDeleteReply =
                         user &&
@@ -318,7 +318,7 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
                             {reply.profiles?.avatar_url ? (
                               <img src={reply.profiles.avatar_url} alt="" className="w-full h-full object-cover" />
                             ) : (
-                              <User className="w-3.5 h-3.5 text-zinc-650" />
+                              <User className="w-3.5 h-3.5 text-zinc-400" />
                             )}
                           </div>
 
@@ -328,12 +328,12 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
                                 {reply.profiles?.full_name || "Academy Member"}
                               </strong>
                               {getRoleBadge(reply.profiles?.role || "student")}
-                              <span className="text-[10px] text-zinc-500">
+                              <span className="text-xs text-zinc-400">
                                 {formatDate(reply.created_at)}
                               </span>
                             </div>
 
-                            <p className="text-zinc-300 text-xs leading-relaxed whitespace-pre-line">
+                            <p className="text-zinc-300 text-sm leading-relaxed whitespace-pre-line">
                               {reply.content}
                             </p>
 
@@ -342,7 +342,7 @@ export function LessonComments({ lessonId }: LessonCommentsProps) {
                               <div className="pt-0.5">
                                 <button
                                   onClick={() => handleDeleteComment(reply.comment_id)}
-                                  className="flex items-center gap-1 text-[10px] text-zinc-600 hover:text-red-400 transition-colors"
+                                  className="flex items-center gap-1 text-xs text-zinc-400 hover:text-red-400 transition-colors"
                                 >
                                   <Trash2 className="w-2.5 h-2.5" />
                                   Delete

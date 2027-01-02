@@ -10,6 +10,8 @@ import { db } from "@/lib/supabase/db"
 import { SecureVideoPlayer } from "@/components/secure-video-player"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { motion, useReducedMotion } from "framer-motion"
+import { SMOOTH_EASE } from "@/components/reveal"
 import { Button } from "@/components/ui/button"
 import { 
   CheckCircle, 
@@ -88,6 +90,7 @@ interface LessonPageProps {
 export default function CourseLessonClassroom({ params }: LessonPageProps) {
   const { slug, lessonId } = use(params)
   const { user, profile, loading } = useAuth()
+  const reduceMotion = useReducedMotion()
   const router = useRouter()
   const queryClient = useQueryClient()
 
@@ -587,7 +590,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
               <Lock className="w-8 h-8" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white">Course Locked</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Course Locked</h1>
               <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
                 You are not enrolled in this course yet. Please subscribe or buy this course to unlock access to the rendering guides and downloads.
               </p>
@@ -623,7 +626,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
   const renderPlayer = () => {
     if (!loadingLessons && lessons.length === 0) {
       return (
-        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-850 flex flex-col items-center justify-center p-6 text-center">
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-white/10 flex flex-col items-center justify-center p-6 text-center">
           <div className="relative z-10 max-w-md space-y-3">
             <div className="w-12 h-12 rounded-full bg-zinc-900/90 border border-zinc-700 flex items-center justify-center mx-auto text-zinc-500">
               <BookOpen className="w-5 h-5" />
@@ -639,7 +642,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
 
     if (loadingVideo || loadingLessons) {
       return (
-        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-850 flex flex-col items-center justify-center gap-3">
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-white/10 flex flex-col items-center justify-center gap-3">
           <img src={getMediaUrl(currentCoverUrl)} alt="" className="absolute inset-0 w-full h-full object-cover opacity-20" />
           <div className="relative z-10 flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#9ACD32' }} />
@@ -745,7 +748,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
     }
     if (!activeVideo) {
       return (
-        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-850 flex flex-col items-center justify-center p-6 text-center">
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-white/10 flex flex-col items-center justify-center p-6 text-center">
           <img src={getMediaUrl(currentCoverUrl)} alt="" className="absolute inset-0 w-full h-full object-cover opacity-25" />
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-transparent" />
           <div className="relative z-10 max-w-md space-y-3">
@@ -765,7 +768,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
     if (embedUrl) {
       return (
         <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800">
-          <div className="absolute top-3 right-3 z-20 pointer-events-none select-none text-white/20 text-xs font-mono bg-black/40 px-2.5 py-1 rounded">
+          <div className="absolute top-3 right-3 z-20 pointer-events-none select-none text-white/20 text-xs bg-black/40 px-2.5 py-1 rounded">
             {user?.email || "student"}
           </div>
           <iframe
@@ -898,23 +901,25 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
             )}
 
             {/* Lesson Title and Descriptions */}
-            <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">
-                    Module {String(currentLesson?.order_index || currentLessonIdx + 1).padStart(2, '0')}
-                  </span>
-                  <span className="text-xs text-zinc-500">&bull;</span>
-                  <span className="text-xs text-zinc-400">{course?.title || "D5 Masterclass"}</span>
-                </div>
+            <div className="bg-zinc-950/70 border border-white/10 p-5 sm:p-7 rounded-2xl space-y-6">
+              <motion.div
+                key={currentLesson?.lesson_id || currentLesson?.id || "lesson"}
+                initial={{ opacity: 0, y: reduceMotion ? 0 : 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: SMOOTH_EASE }}
+              >
+                <p className="mb-2 text-sm text-zinc-400">
+                  <span className="font-semibold text-primary">Module {String(currentLesson?.order_index || currentLessonIdx + 1).padStart(2, '0')}</span>
+                  {course?.title ? ` in ${course.title}` : ""}
+                </p>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <h1 className="text-2xl font-bold text-white">{currentLesson?.title || "Loading Lesson..."}</h1>
+                  <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">{currentLesson?.title || "Loading Lesson..."}</h1>
                   {currentLesson && canViewLessonBody && (
                     <button
                       type="button"
                       onClick={handleToggleComplete}
                       disabled={isTogglingComplete}
-                      className={`inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 border cursor-pointer disabled:cursor-not-allowed ${
+                      className={`inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2 rounded-xl text-sm font-semibold transition duration-200 active:scale-[0.97] shrink-0 border cursor-pointer disabled:cursor-not-allowed ${
                         isCurrentLessonCompleted
                           ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40 hover:bg-[#9ACD32]/25"
                           : "bg-zinc-900 text-zinc-200 border-zinc-700 hover:bg-[#9ACD32] hover:text-black hover:border-[#9ACD32]"
@@ -927,17 +932,17 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                       ) : (
                         <Circle className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
-                      <span>{isCurrentLessonCompleted ? "Lesson Completed" : "Mark as Completed"}</span>
+                      <span>{isCurrentLessonCompleted ? "Completed" : "Mark as complete"}</span>
                     </button>
                   )}
                 </div>
-                <p className="text-zinc-400 text-sm mt-2 leading-relaxed">
+                <p className="mt-3 max-w-[70ch] text-base leading-relaxed text-zinc-300">
                   Welcome to this lesson module. In this visualization tutorial, we cover the lighting configurations, material setups, and composition techniques required to produce high-end architectural renders. Follow along using the assets attached.
                 </p>
-              </div>
+              </motion.div>
 
               {!canViewLessonBody ? (
-                <div className="border-t border-zinc-850 pt-5">
+                <div className="border-t border-white/10 pt-5">
                   <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
                     <Lock className="w-4 h-4 text-[#9ACD32] shrink-0 mt-0.5" aria-hidden="true" />
                     <p>
@@ -955,11 +960,11 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
               />
 
               {/* Homework / Exercise Submission Box */}
-              <div className="border-t border-zinc-850 pt-5 space-y-4">
+              <div className="border-t border-white/10 pt-5 space-y-4">
                 <div className="flex items-center gap-2">
                   <Send className="w-4 h-4 text-primary" style={{ color: '#9ACD32' }} />
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300">
-                    Submit Homework Exercise
+                  <h3 className="text-base font-semibold text-white">
+                    Submit your exercise
                   </h3>
                 </div>
 
@@ -969,13 +974,13 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                       <CheckCircle className="w-5 h-5 text-green-400" />
                       Assignment Reviewed & Graded
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-950 p-3.5 rounded-lg border border-zinc-850/40 text-center">
-                      <div className="col-span-1 border-b sm:border-b-0 sm:border-r border-zinc-850/40 pb-2 sm:pb-0">
-                        <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Score</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-950 p-3.5 rounded-lg border border-white/10 text-center">
+                      <div className="col-span-1 border-b sm:border-b-0 sm:border-r border-white/10 pb-2 sm:pb-0">
+                        <p className="text-xs text-zinc-500 font-bold">Score</p>
                         <p className="text-xl font-bold text-primary mt-1" style={{ color: '#9ACD32' }}>{submissionScore} / 100</p>
                       </div>
                       <div className="col-span-1 sm:col-span-2 text-left sm:pl-3 flex flex-col justify-center">
-                        <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Instructor Feedback</p>
+                        <p className="text-xs text-zinc-500 font-bold">Instructor Feedback</p>
                         <p className="text-xs text-zinc-300 italic mt-1 leading-relaxed">"{submissionFeedback || "Excellent work!"}"</p>
                       </div>
                     </div>
@@ -994,7 +999,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                         "{submissionFeedback}"
                       </p>
                     )}
-                    <p className="text-[11px] text-zinc-500">Update your work and resubmit below.</p>
+                    <p className="text-xs text-zinc-500">Update your work and resubmit below.</p>
                   </div>
                 ) : submissionStatus === "submitted" || submissionStatus === "in_review" ? (
                   <div className="p-4 bg-primary/10 border border-primary/20 rounded-xl text-center space-y-2">
@@ -1031,7 +1036,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                           value={submissionNotes}
                           onChange={(e) => setSubmissionNotes(e.target.value)}
                           rows={2}
-                          className="w-full bg-zinc-900/50 border border-zinc-850 rounded-xl px-4 py-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 transition-colors resize-none"
+                          className="w-full bg-zinc-900/50 border border-white/10 rounded-xl px-4 py-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 transition-colors resize-none"
                         />
                       </div>
                       <Button 
@@ -1053,9 +1058,9 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                     
                     <div className="space-y-3.5 mt-4">
                       <div className="relative flex py-2 items-center">
-                        <div className="flex-grow border-t border-zinc-850"></div>
-                        <span className="flex-shrink mx-4 text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Or</span>
-                        <div className="flex-grow border-t border-zinc-850"></div>
+                        <div className="flex-grow border-t border-white/10"></div>
+                        <span className="flex-shrink mx-4 text-xs text-zinc-500 font-semibold">Or</span>
+                        <div className="flex-grow border-t border-white/10"></div>
                       </div>
 
                       <p className="text-xs text-zinc-400 leading-relaxed text-center">
@@ -1096,7 +1101,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
           </div>
 
           {/* Dynamic Sidebar Curriculum (Right) */}
-          <div className="lg:col-span-1 space-y-4 sticky top-24">
+          <div className="lg:col-span-1">
             <CourseModulesAccordionSidebar
               modules={effectiveModulesList}
               currentLessonId={activeLessonId}
@@ -1145,7 +1150,7 @@ export default function CourseLessonClassroom({ params }: LessonPageProps) {
                           style={{ width: `${Math.min(100, Math.round((certBlock.labsGraded / certBlock.labsRequired) * 100))}%`, backgroundColor: '#9ACD32' }}
                         />
                       </div>
-                      <p className="mt-3 text-[11px] text-zinc-500 leading-relaxed">
+                      <p className="mt-3 text-xs text-zinc-500 leading-relaxed">
                         Submit every lab below its lesson, then wait for instructor grading. Reopen this course after grading to claim your certificate automatically.
                       </p>
                     </div>

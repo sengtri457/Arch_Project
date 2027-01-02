@@ -6,7 +6,6 @@ import Link from "next/link"
 import { Menu, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FaPinterest, FaInstagram, FaTiktok, FaFacebook, FaYoutube, FaBehance, FaWeixin, FaTelegram, FaGlobe, FaWhatsapp } from "react-icons/fa"
-import { getMediaUrl } from "@/lib/utils"
 import { useAuth } from "@/components/auth-provider"
 import { siteConfig, TELEGRAM_URL } from "@/lib/seo"
 
@@ -57,7 +56,6 @@ export function Navigation() {
     { href: "/courses", label: "Courses" },
     { href: "/projects", label: "Project" },
     { href: "/student-work", label: "Student Work" },
-    { href: "/play", label: "Play" },
     { href: "/media", label: "Media" },
     { href: "/about", label: "About" },
     { href: "#contact", label: "Contact" },
@@ -84,7 +82,7 @@ export function Navigation() {
           {/* Logo */}
           <Link href="/" className="flex shrink-0 items-center">
             <img
-              src={getMediaUrl("/projects/Tipsbox logo png.png")}
+              src="/projects/Tipsbox%20logo%20png.png"
               alt="Tipsbox Logo"
               className="h-12 sm:h-16 md:h-20 w-auto hover:opacity-80 transition-opacity object-contain"
             />

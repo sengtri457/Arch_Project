@@ -8,8 +8,8 @@ import type { QuizQuestion } from "@/lib/gamification/types"
 
 const ToastSwal = Swal.mixin({
   customClass: {
-    confirmButton: "bg-[#9ACD32] text-black font-bold px-6 py-2 rounded-xl mx-2",
-    cancelButton: "bg-zinc-800 text-white font-bold px-6 py-2 rounded-xl mx-2",
+    confirmButton: "bg-[#9ACD32] text-black font-bold px-6 py-2 rounded-[6px] mx-2",
+    cancelButton: "bg-zinc-800 text-white font-bold px-6 py-2 rounded-[6px] mx-2",
   },
   buttonsStyling: false,
 })
@@ -313,8 +313,8 @@ export function ModuleQuizModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="p-6 border-b border-zinc-800 flex items-start justify-between gap-4">
+      <div className="bg-[#171223] border border-white/10 rounded-[6px] max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="p-6 border-b border-white/10 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 id="module-quiz-modal-title" className="text-lg font-bold text-white flex items-center gap-2">
               <ClipboardCheck className="w-5 h-5 text-[#9ACD32] shrink-0" aria-hidden="true" />
@@ -326,7 +326,7 @@ export function ModuleQuizModal({
             type="button"
             onClick={onClose}
             aria-label="Close quiz modal"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32]"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[6px] text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ACD32]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -339,14 +339,14 @@ export function ModuleQuizModal({
               <span>Loading chapter quiz...</span>
             </div>
           ) : loadError ? (
-            <div className="p-4 rounded-xl bg-red-950/30 border border-red-900/50 text-xs text-red-300 flex items-center justify-between gap-3">
+            <div className="p-4 rounded-[6px] bg-red-950/30 border border-red-900/50 text-xs text-red-300 flex items-center justify-between gap-3">
               <span>{loadError}</span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={handleRetryLoad}
-                className="border-zinc-700 text-zinc-200 cursor-pointer"
+                className="border-white/15 text-zinc-200 cursor-pointer"
               >
                 Retry
               </Button>
@@ -356,7 +356,7 @@ export function ModuleQuizModal({
               {validationError && (
                 <div
                   role="alert"
-                  className="p-3 rounded-xl bg-red-950/30 border border-red-900/50 text-xs text-red-300"
+                  className="p-3 rounded-[6px] bg-red-950/30 border border-red-900/50 text-xs text-red-300"
                 >
                   {validationError}
                 </div>
@@ -364,7 +364,7 @@ export function ModuleQuizModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                  <label htmlFor="quiz-title-input" className="block text-xs font-bold text-zinc-400 uppercase mb-1">
+                  <label htmlFor="quiz-title-input" className="block text-sm font-medium text-zinc-300 mb-1">
                     Quiz Title
                   </label>
                   <input
@@ -374,12 +374,12 @@ export function ModuleQuizModal({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Lighting & Materials Check"
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="quiz-pass-score" className="block text-xs font-bold text-zinc-400 uppercase mb-1">
+                  <label htmlFor="quiz-pass-score" className="block text-sm font-medium text-zinc-300 mb-1">
                     Pass Score (%)
                   </label>
                   <input
@@ -389,12 +389,12 @@ export function ModuleQuizModal({
                     max={100}
                     value={passScorePct}
                     onChange={(e) => setPassScorePct(parseInt(e.target.value, 10) || 0)}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-[#9ACD32]"
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="quiz-xp-reward" className="block text-xs font-bold text-zinc-400 uppercase mb-1">
+                  <label htmlFor="quiz-xp-reward" className="block text-sm font-medium text-zinc-300 mb-1">
                     XP Reward
                   </label>
                   <input
@@ -404,7 +404,7 @@ export function ModuleQuizModal({
                     max={500}
                     value={xpReward}
                     onChange={(e) => setXpReward(parseInt(e.target.value, 10) || 0)}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-[#9ACD32]"
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
                   />
                 </div>
               </div>
@@ -419,9 +419,9 @@ export function ModuleQuizModal({
                 <span>Published (gates next chapter when enabled)</span>
               </label>
 
-              <div className="space-y-4 border-t border-zinc-800 pt-4">
+              <div className="space-y-4 border-t border-white/10 pt-4">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-bold uppercase text-zinc-300">
+                  <p className="text-xs font-bold text-zinc-300">
                     Questions ({questions.length} / 10)
                   </p>
                   <Button
@@ -430,7 +430,7 @@ export function ModuleQuizModal({
                     variant="outline"
                     onClick={addQuestion}
                     disabled={questions.length >= 10}
-                    className="border-zinc-700 text-zinc-200 hover:bg-zinc-800 text-xs cursor-pointer disabled:cursor-not-allowed"
+                    className="border-white/15 text-zinc-200 hover:bg-zinc-800 text-xs cursor-pointer disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
                     Add Question
@@ -440,7 +440,7 @@ export function ModuleQuizModal({
                 {questions.map((question, qIdx) => (
                   <div
                     key={question.id}
-                    className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-3"
+                    className="p-4 rounded-[6px] bg-[#090612] border border-white/10 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#9ACD32]">Question {qIdx + 1}</span>
@@ -467,12 +467,12 @@ export function ModuleQuizModal({
                         value={question.prompt}
                         onChange={(e) => updateQuestion(qIdx, { prompt: e.target.value })}
                         placeholder="Enter question prompt..."
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#9ACD32]"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#9ACD32]"
                       />
                     </div>
 
                     <div className="space-y-2">
-                      <p className="text-[11px] text-zinc-400">Select the correct answer:</p>
+                      <p className="text-xs text-zinc-400">Select the correct answer:</p>
                       {question.options.map((opt, optIdx) => (
                         <div key={`${question.id}-opt-${optIdx}`} className="flex items-center gap-2">
                           <input
@@ -488,14 +488,14 @@ export function ModuleQuizModal({
                             value={opt}
                             onChange={(e) => updateOption(qIdx, optIdx, e.target.value)}
                             placeholder={`Option ${optIdx + 1}`}
-                            className="flex-grow bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#9ACD32]"
+                            className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#9ACD32]"
                           />
                           {question.options.length > 2 && (
                             <button
                               type="button"
                               onClick={() => removeOption(qIdx, optIdx)}
                               aria-label={`Remove option ${optIdx + 1}`}
-                              className="p-1.5 text-zinc-500 hover:text-red-400 cursor-pointer"
+                              className="p-1.5 text-zinc-400 hover:text-red-400 cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -506,7 +506,7 @@ export function ModuleQuizModal({
                         <button
                           type="button"
                           onClick={() => addOption(qIdx)}
-                          className="text-[11px] text-[#9ACD32] hover:underline cursor-pointer"
+                          className="text-xs text-[#9ACD32] hover:underline cursor-pointer"
                         >
                           + Add option
                         </button>
@@ -514,7 +514,7 @@ export function ModuleQuizModal({
                     </div>
 
                     <div>
-                      <label htmlFor={`q-exp-${question.id}`} className="block text-[11px] text-zinc-400 mb-1">
+                      <label htmlFor={`q-exp-${question.id}`} className="block text-xs text-zinc-400 mb-1">
                         Explanation (optional, shown after submit)
                       </label>
                       <input
@@ -523,7 +523,7 @@ export function ModuleQuizModal({
                         value={question.explanation || ""}
                         onChange={(e) => updateQuestion(qIdx, { explanation: e.target.value })}
                         placeholder="One-line explanation..."
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-[#9ACD32]"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-[#9ACD32]"
                       />
                     </div>
                   </div>
@@ -533,7 +533,7 @@ export function ModuleQuizModal({
           )}
         </div>
 
-        <div className="p-5 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div>
             {hasExistingQuiz && !loading && (
               <Button
@@ -541,7 +541,7 @@ export function ModuleQuizModal({
                 variant="outline"
                 onClick={handleDelete}
                 disabled={deleting || saving}
-                className="border-red-900/50 text-red-400 hover:bg-red-950/30 text-xs rounded-xl cursor-pointer disabled:cursor-not-allowed"
+                className="border-red-900/50 text-red-400 hover:bg-red-950/30 text-xs rounded-[6px] cursor-pointer disabled:cursor-not-allowed"
               >
                 {deleting ? "Deleting..." : "Delete Quiz"}
               </Button>
@@ -560,7 +560,7 @@ export function ModuleQuizModal({
               type="button"
               onClick={handleSave}
               disabled={loading || Boolean(loadError) || saving || deleting}
-              className="px-6 rounded-xl font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+              className="px-6 rounded-[6px] font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
               style={{ backgroundColor: "#9ACD32", color: "#000" }}
             >
               {saving ? "Saving..." : "Save Quiz"}

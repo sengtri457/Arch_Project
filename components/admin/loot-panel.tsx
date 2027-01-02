@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { inputClass, primaryButton, secondaryButton } from "@/components/play/play-config"
+import { inputClass, primaryButton, secondaryButton } from "./form-classes"
 import { Notice } from "@/components/play/play-ui"
 import { fetchJson } from "@/lib/fetch-json"
 import { cn } from "@/lib/utils"
@@ -63,12 +63,12 @@ export function LootPanel() {
         </p>
       </div>
       {error && <Notice tone="error">{error.message}</Notice>}
-      {isLoading && <div role="status" aria-label="Loading" className="h-60 animate-pulse rounded-xl bg-zinc-900" />}
+      {isLoading && <div role="status" aria-label="Loading" className="h-60 animate-pulse rounded-[6px] bg-[#171223]" />}
       {data && data.modules.length === 0 && <Notice>Add a chapter to a course first. Then you can attach files here.</Notice>}
 
       {data && data.modules.length > 0 && (
         <form
-          className="grid gap-4 rounded-xl border border-zinc-800 p-5 md:grid-cols-2"
+          className="grid gap-4 rounded-[6px] border border-white/10 p-5 md:grid-cols-2"
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
             save.mutate()
@@ -141,7 +141,7 @@ export function LootPanel() {
 
       {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
       {data && data.loot.length > 0 && (
-        <ul className="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
+        <ul className="divide-y divide-white/10 rounded-[6px] border border-white/10">
           {data.loot.map((row) => (
             <li key={row.loot_id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">

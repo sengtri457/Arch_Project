@@ -29,8 +29,8 @@ export function CourseShowcaseSection({
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1.5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#9ACD32]">
-            Course Outcomes · What You&apos;ll Build
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Course Outcomes
           </p>
           <h2
             id="outcomes-heading"
@@ -42,7 +42,7 @@ export function CourseShowcaseSection({
             Finished architectural visualization work and production skills covered in {courseTitle}.
           </p>
         </div>
-        <span className="text-xs font-mono text-zinc-400 shrink-0">
+        <span className="text-xs text-zinc-400 shrink-0">
           {String(projects.length).padStart(2, "0")}{" "}
           {projects.length === 1 ? "Studio Project" : "Studio Projects"}
         </span>
@@ -69,11 +69,11 @@ export function CourseShowcaseSection({
                   aria-hidden="true"
                   className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
                 />
-                <span className="absolute top-3 left-3 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-zinc-950/85 border border-[#9ACD32]/40 text-[#9ACD32] font-mono backdrop-blur-sm">
+                <span className="absolute top-3 left-3 text-xs font-semibold uppercase tracking-wider text-primary px-3 py-1 rounded-full bg-zinc-950/85 border border-[#9ACD32]/40 backdrop-blur-sm">
                   {project.category}
                 </span>
                 {imageCount > 1 && (
-                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-zinc-200 backdrop-blur-sm">
+                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-zinc-200 backdrop-blur-sm">
                     <Images className="w-3.5 h-3.5 text-[#9ACD32]" aria-hidden="true" />
                     {imageCount} Images
                   </span>
@@ -83,7 +83,7 @@ export function CourseShowcaseSection({
               <div className="lg:col-span-5 p-6 flex flex-col justify-between gap-5">
                 <div className="space-y-3">
                   {project.scope && (
-                    <p className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#9ACD32]">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
                       <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{project.scope}</span>
                     </p>
@@ -107,7 +107,7 @@ export function CourseShowcaseSection({
                         </span>
                       ))}
                       {project.skills.length > 4 && (
-                        <span className="text-[11px] font-mono px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400">
+                        <span className="text-[11px] px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400">
                           +{project.skills.length - 4}
                         </span>
                       )}
@@ -118,7 +118,7 @@ export function CourseShowcaseSection({
                 <div className="flex items-center justify-between gap-3 pt-4 border-t border-zinc-800/80">
                   <div className="flex flex-wrap gap-1.5 min-w-0">
                     {project.software.slice(0, 3).map((sw) => (
-                      <span key={sw} className="text-[11px] font-mono text-zinc-400">
+                      <span key={sw} className="text-[11px] text-zinc-400">
                         {sw}
                       </span>
                     ))}
@@ -154,11 +154,11 @@ export function CourseShowcaseSection({
                     aria-hidden="true"
                     className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent"
                   />
-                  <span className="absolute top-3 left-3 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-zinc-950/85 border border-[#9ACD32]/40 text-[#9ACD32] font-mono backdrop-blur-sm">
+                  <span className="absolute top-3 left-3 text-xs font-semibold uppercase tracking-wider text-primary px-3 py-1 rounded-full bg-zinc-950/85 border border-[#9ACD32]/40 backdrop-blur-sm">
                     {project.category}
                   </span>
                   {imageCount > 1 && (
-                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 text-[10px] font-mono px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-zinc-200 backdrop-blur-sm">
+                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 text-[10px] px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-zinc-200 backdrop-blur-sm">
                       <Images className="w-3 h-3 text-[#9ACD32]" aria-hidden="true" />
                       {imageCount} Images
                     </span>
@@ -168,7 +168,7 @@ export function CourseShowcaseSection({
                 <div className="flex-1 p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
                     {project.scope && (
-                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#9ACD32] truncate">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-primary truncate">
                         {project.scope}
                       </p>
                     )}
@@ -190,7 +190,7 @@ export function CourseShowcaseSection({
                           </span>
                         ))}
                         {project.skills.length > 3 && (
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400">
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400">
                             +{project.skills.length - 3}
                           </span>
                         )}
@@ -199,7 +199,7 @@ export function CourseShowcaseSection({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-3 border-t border-zinc-800/70">
-                    <span className="text-[11px] font-mono text-zinc-400 truncate">
+                    <span className="text-[11px] text-zinc-400 truncate">
                       {project.software.join(" · ") || "ArchViz Studio"}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#9ACD32] shrink-0">

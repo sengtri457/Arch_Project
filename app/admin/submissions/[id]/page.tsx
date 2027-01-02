@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
+import { AdminShell } from "@/components/admin/admin-shell"
 import {
   ArrowLeft,
   ArrowRight,
@@ -39,7 +40,7 @@ function isHttpUrl(value: unknown): boolean {
 
 function StatusBadge({ status }: { status: string }) {
   return (
-    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full uppercase border ${STATUS_STYLES[status] || STATUS_STYLES.submitted}`}>
+    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full capitalize border ${STATUS_STYLES[status] || STATUS_STYLES.submitted}`}>
       {status.replace(/_/g, " ")}
     </span>
   )
@@ -203,7 +204,7 @@ export default function SubmissionDetailPage() {
         <h1 className="text-2xl font-bold text-white">Submission not found</h1>
         <p className="text-sm text-zinc-400">This homework does not exist or you do not have access to it.</p>
         <Link href="/admin?tab=submissions">
-          <Button variant="outline" className="border-zinc-800 text-zinc-300 rounded-lg">
+          <Button variant="outline" className="border-white/10 text-zinc-300 rounded-[6px]">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Submissions
           </Button>
         </Link>
@@ -225,8 +226,8 @@ export default function SubmissionDetailPage() {
   const nextPendingFirst = currentIndex === -1 ? queueIds[0] || null : null
 
   return (
-    <main className="min-h-screen flex flex-col" style={{ backgroundColor: "#060010" }}>
-      <div className="flex-grow container mx-auto px-6 py-24 md:py-28 max-w-5xl">
+    <AdminShell active="submissions" narrow>
+      <div>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
           <Link href="/admin?tab=submissions">
             <Button variant="ghost" className="text-zinc-400 hover:text-white text-xs font-semibold">
@@ -236,21 +237,21 @@ export default function SubmissionDetailPage() {
           <div className="flex items-center gap-2">
             {prevId && (
               <Link href={`/admin/submissions/${prevId}`}>
-                <Button variant="outline" size="sm" className="border-zinc-800 text-zinc-400 hover:text-white rounded-lg">
+                <Button variant="outline" size="sm" className="border-white/10 text-zinc-400 hover:text-white rounded-[6px]">
                   <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Prev pending
                 </Button>
               </Link>
             )}
             {nextId && (
               <Link href={`/admin/submissions/${nextId}`}>
-                <Button variant="outline" size="sm" className="border-zinc-800 text-zinc-400 hover:text-white rounded-lg">
+                <Button variant="outline" size="sm" className="border-white/10 text-zinc-400 hover:text-white rounded-[6px]">
                   Next pending <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               </Link>
             )}
             {nextPendingFirst && (
               <Link href={`/admin/submissions/${nextPendingFirst}`}>
-                <Button variant="outline" size="sm" className="border-zinc-800 text-zinc-400 hover:text-white rounded-lg">
+                <Button variant="outline" size="sm" className="border-white/10 text-zinc-400 hover:text-white rounded-[6px]">
                   Next pending <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               </Link>
@@ -258,9 +259,9 @@ export default function SubmissionDetailPage() {
           </div>
         </div>
 
-        <div className="bg-zinc-900/40 border border-zinc-800/60 rounded-2xl p-6 mb-6 flex items-start justify-between gap-4 flex-wrap">
+        <div className="bg-[#0e0a18] border border-white/10 rounded-[6px] p-6 mb-6 flex items-start justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="w-12 h-12 rounded-full overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-full overflow-hidden bg-[#090612] border border-white/10 flex items-center justify-center shrink-0">
               {submission.profiles?.avatar_url ? (
                 <img src={submission.profiles.avatar_url} alt="" className="w-full h-full object-cover" />
               ) : (
@@ -271,7 +272,7 @@ export default function SubmissionDetailPage() {
               <h1 className="text-xl font-bold text-white truncate">
                 {submission.profiles?.full_name || "Unknown Student"}
               </h1>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="text-xs text-zinc-400 mt-0.5">
                 Submitted {new Date(submission.submitted_at).toLocaleString()}
                 {submission.reviewed_at ? ` · Reviewed ${new Date(submission.reviewed_at).toLocaleString()}` : ""}
               </p>
@@ -282,39 +283,39 @@ export default function SubmissionDetailPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <section className="bg-zinc-900/30 border border-zinc-800/60 rounded-2xl p-6 space-y-4">
+            <section className="bg-[#0e0a18] border border-white/10 rounded-[6px] p-6 space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-bold text-white flex items-center gap-2">
                     <BookOpen className="w-4 h-4" style={{ color: "#9ACD32" }} />
                     {exercise.title || "Practice Task"}
                   </h2>
-                  <p className="text-xs text-zinc-500 mt-1">
+                  <p className="text-xs text-zinc-400 mt-1">
                     {course.title || "Course"} · {lesson.title || "Lesson"}
                   </p>
                 </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-300 shrink-0">
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-[6px] bg-[#090612] border border-white/10 text-zinc-300 shrink-0">
                   Max score: {maxScore}
                 </span>
               </div>
               {exercise.brief_prompt && (
-                <div className="bg-zinc-950/50 border border-zinc-850/60 p-4 rounded-xl">
-                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Instructor brief</p>
+                <div className="bg-[#090612]/50 border border-white/10 p-4 rounded-[6px]">
+                  <p className="text-xs font-bold text-zinc-400 mb-1">Instructor brief</p>
                   <p className="text-sm text-zinc-300 leading-relaxed">{exercise.brief_prompt}</p>
                 </div>
               )}
             </section>
 
-            <section className="bg-zinc-900/30 border border-zinc-800/60 rounded-2xl p-6 space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+            <section className="bg-[#0e0a18] border border-white/10 rounded-[6px] p-6 space-y-3">
+              <h2 className="text-sm font-bold text-zinc-300 flex items-center gap-2">
                 <FileText className="w-4 h-4" style={{ color: "#9ACD32" }} />
                 Submitted work ({files.length})
               </h2>
               {files.length === 0 ? (
-                <p className="text-xs text-zinc-500 italic">No files were attached to this submission.</p>
+                <p className="text-xs text-zinc-400 italic">No files were attached to this submission.</p>
               ) : (
                 files.map((file, idx) => (
-                  <div key={idx} className="bg-zinc-950/50 border border-zinc-850/60 p-4 rounded-xl space-y-2">
+                  <div key={idx} className="bg-[#090612]/50 border border-white/10 p-4 rounded-[6px] space-y-2">
                     <div className="flex items-start gap-2 text-sm break-all">
                       <Link2 className="w-3.5 h-3.5 mt-1 shrink-0 text-zinc-600" />
                       {isHttpUrl(file.url) ? (
@@ -325,35 +326,35 @@ export default function SubmissionDetailPage() {
                         <span className="text-zinc-300">{file.url || "(no content)"}</span>
                       )}
                     </div>
-                    {file.notes && <p className="text-xs text-zinc-500 italic pl-5">{file.notes}</p>}
+                    {file.notes && <p className="text-xs text-zinc-400 italic pl-5">{file.notes}</p>}
                   </div>
                 ))
               )}
             </section>
 
             {history.length > 0 && (
-              <section className="bg-zinc-900/30 border border-zinc-800/60 rounded-2xl p-6 space-y-3">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-300">Attempt history</h2>
+              <section className="bg-[#0e0a18] border border-white/10 rounded-[6px] p-6 space-y-3">
+                <h2 className="text-sm font-bold text-zinc-300">Attempt history</h2>
                 <div className="space-y-2.5">
                   {history.map((attempt, idx) => (
                     <div
                       key={attempt.submission_id}
-                      className={`p-3.5 rounded-xl border text-xs ${
+                      className={`p-3.5 rounded-[6px] border text-xs ${
                         attempt.submission_id === submissionId
                           ? "border-[#9ACD32]/40 bg-[#9ACD32]/5"
-                          : "border-zinc-850 bg-zinc-950/40"
+                          : "border-white/10 bg-[#090612]/40"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <span className="font-semibold text-zinc-300">Attempt {idx + 1}</span>
-                        <span className="text-zinc-500">{new Date(attempt.submitted_at).toLocaleDateString()}</span>
+                        <span className="text-zinc-400">{new Date(attempt.submitted_at).toLocaleDateString()}</span>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2 flex-wrap">
                         <StatusBadge status={attempt.status} />
                         {attempt.score != null && <span className="text-zinc-400">Score: <strong className="text-zinc-200">{attempt.score}</strong></span>}
                       </div>
                       {attempt.instructor_feedback && (
-                        <p className="mt-2 text-zinc-500 leading-relaxed">“{attempt.instructor_feedback}”</p>
+                        <p className="mt-2 text-zinc-400 leading-relaxed">“{attempt.instructor_feedback}”</p>
                       )}
                     </div>
                   ))}
@@ -363,31 +364,31 @@ export default function SubmissionDetailPage() {
           </div>
 
           <aside className="space-y-6">
-            <section className="lg:sticky lg:top-28 bg-zinc-900/40 border border-zinc-800/60 rounded-2xl p-6 space-y-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+            <section className="lg:sticky lg:top-28 bg-[#0e0a18] border border-white/10 rounded-[6px] p-6 space-y-4">
+              <h2 className="text-sm font-bold text-zinc-300 flex items-center gap-2">
                 <Award className="w-4 h-4" style={{ color: "#9ACD32" }} />
                 Grade this work
               </h2>
 
               {actionError && (
-                <div className="p-3 rounded-lg bg-red-950/30 border border-red-900/50 text-red-400 text-xs">{actionError}</div>
+                <div className="p-3 rounded-[6px] bg-red-950/30 border border-red-900/50 text-red-400 text-xs">{actionError}</div>
               )}
 
               {submission.status === "graded" ? (
-                <div className="p-4 rounded-xl bg-green-950/20 border border-green-900/30 space-y-1.5">
+                <div className="p-4 rounded-[6px] bg-green-950/20 border border-green-900/30 space-y-1.5">
                   <p className="flex items-center gap-2 text-green-400 text-sm font-semibold">
                     <CheckCircle2 className="w-4 h-4" /> Already graded
                   </p>
                   <p className="text-xs text-zinc-400">Score: <strong className="text-white">{submission.score}</strong> / {maxScore}</p>
                   {submission.instructor_feedback && (
-                    <p className="text-xs text-zinc-500 italic">“{submission.instructor_feedback}”</p>
+                    <p className="text-xs text-zinc-400 italic">“{submission.instructor_feedback}”</p>
                   )}
-                  <p className="text-[10px] text-zinc-600 pt-1">Submitting again below will overwrite this grade.</p>
+                  <p className="text-xs text-zinc-600 pt-1">Submitting again below will overwrite this grade.</p>
                 </div>
               ) : null}
 
               <div>
-                <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-1.5">
+                <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                   Score (0 – {maxScore})
                 </label>
                 <input
@@ -397,12 +398,12 @@ export default function SubmissionDetailPage() {
                   value={scoreInput}
                   onChange={(e) => setScoreInput(e.target.value)}
                   placeholder={`${maxScore}`}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-1.5">
+                <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                   Feedback for the student
                 </label>
                 <textarea
@@ -410,7 +411,7 @@ export default function SubmissionDetailPage() {
                   value={feedbackInput}
                   onChange={(e) => setFeedbackInput(e.target.value)}
                   placeholder="What was good, what to improve..."
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
+                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
                 />
               </div>
 
@@ -418,7 +419,7 @@ export default function SubmissionDetailPage() {
                 <Button
                   onClick={handleGrade}
                   disabled={savingAction !== null}
-                  className="w-full py-5 rounded-xl font-bold flex items-center justify-center gap-2"
+                  className="w-full py-5 rounded-[6px] font-bold flex items-center justify-center gap-2"
                   style={{ backgroundColor: "#9ACD32", color: "#000" }}
                 >
                   {savingAction === "grade" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
@@ -428,17 +429,17 @@ export default function SubmissionDetailPage() {
                   onClick={handleRequestRevision}
                   disabled={savingAction !== null}
                   variant="outline"
-                  className="w-full py-4 rounded-xl border-orange-900/40 text-orange-400 hover:bg-orange-950/20"
+                  className="w-full py-4 rounded-[6px] border-orange-900/40 text-orange-400 hover:bg-orange-950/20"
                 >
                   {savingAction === "revision" ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-2" />}
                   Request Revision
                 </Button>
-                <div className="pt-2 border-t border-zinc-800/45">
+                <div className="pt-2 border-t border-white/10">
                   <Link href={`/admin?tab=student-showcase&submission_id=${submissionId}`}>
                     <Button
                       variant="outline"
                       type="button"
-                      className="w-full py-4 rounded-xl border-zinc-800 text-zinc-300 hover:bg-zinc-850 hover:text-white"
+                      className="w-full py-4 rounded-[6px] border-white/10 text-zinc-300 hover:bg-[#171223] hover:text-white"
                     >
                       <Sparkles className="w-4 h-4 mr-2 text-primary" style={{ color: "#9ACD32" }} />
                       Feature in Showcase
@@ -450,6 +451,6 @@ export default function SubmissionDetailPage() {
           </aside>
         </div>
       </div>
-    </main>
+    </AdminShell>
   )
 }

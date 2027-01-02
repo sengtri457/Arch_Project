@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCourseUuid } from '@/lib/courses-data'
 import { evaluateCourseProgression } from './progression'
-import { computeDailyStreak, computeRankProgress } from './ranks'
+import { computeDailyStreak, listActiveDays, computeRankProgress } from './ranks'
 import { isUuid } from './server-access'
 import type {
   CourseProgressionResult,
@@ -119,6 +119,7 @@ export async function getStudentGamificationSummary(
     rank: computeRankProgress(totalXp),
     streak: computeDailyStreak(timestamps),
     recentEvents: rows.slice(0, 10),
+    activeDays: listActiveDays(timestamps),
   }
 }
 

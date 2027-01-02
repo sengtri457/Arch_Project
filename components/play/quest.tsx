@@ -19,7 +19,9 @@ import { ShareButtons } from "./share-buttons"
 
 interface PortfolioState {
   portfolio: PortfolioRow | null
-  items: { item_id: string; title: string; description: string; image_url: string; software_used: string | null }[]
+  /** An admin took the page off the website. */
+  isHidden: boolean
+  items: { item_id: string; title: string; description: string; image_url: string; software_used: string | null; is_hidden: boolean }[]
   quest: { steps: QuestStep[]; completed: boolean }
   xpAwarded: number
 }
@@ -202,9 +204,12 @@ export function Quest() {
   if (!user) return <SignInNotice>You need an account to build a portfolio and earn badges.</SignInNotice>
   if (error || !data) return <Notice tone="error">{error?.message ?? "Could not load your portfolio"}</Notice>
 
-  const { portfolio, items, quest } = data
+  const { portfolio, isHidden, items, quest } = data
   return (
     <div className="grid gap-12">
+      {isHidden && (
+        <Notice tone="error">An admin hid your portfolio, so visitors cannot see it. Contact us if you have a question.</Notice>
+      )}
       <section aria-labelledby="steps-title" className={cn(cardClass, "relative overflow-hidden p-6 sm:p-8")}>
         <h2 id="steps-title" className="pr-24 text-xl font-bold sm:text-2xl">
           {quest.completed ? "Quest complete" : "Five steps to a finished portfolio"}
@@ -256,7 +261,7 @@ export function Quest() {
             </li>
           ))}
         </ol>
-        {portfolio?.is_public && (
+        {portfolio?.is_public && !isHidden && (
           <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-zinc-800 pt-5">
             <Link href={`/portfolio/${portfolio.handle}`} className="font-semibold text-[#9ACD32] underline underline-offset-4">
               View your public page
@@ -291,7 +296,10 @@ export function Quest() {
               >
                 <RenderReveal src={item.image_url} alt={item.title} />
                 <div className="flex items-center justify-between gap-3 p-4">
-                  <p className="truncate font-semibold">{item.title}</p>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{item.title}</p>
+                    {item.is_hidden && <p className="text-sm text-amber-300">Hidden by an admin</p>}
+                  </div>
                   <button
                     type="button"
                     aria-label={`Remove ${item.title}`}

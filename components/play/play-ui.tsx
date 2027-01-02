@@ -3,15 +3,27 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { Lock } from "lucide-react"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
 import { MotionPreferences } from "@/components/reveal"
 import { cn } from "@/lib/utils"
 import { PLAY_PAGES } from "./play-config"
+import { PlayGate } from "./play-gate"
+import { usePlayAccess } from "./use-play-access"
 import "./play.css"
 
-export function PlayPage({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+interface PlayPageProps {
+  title: string
+  intro: string
+  /** Set for pages that stay open before the student finishes a chapter. */
+  alwaysOpen?: boolean
+  children: ReactNode
+}
+
+export function PlayPage({ title, intro, alwaysOpen = false, children }: PlayPageProps) {
   const pathname = usePathname()
+  const { unlocked, isLoading } = usePlayAccess()
   return (
     <main className="flex min-h-screen flex-col bg-[#060010] text-white">
       <Navigation />
@@ -32,11 +44,17 @@ export function PlayPage({ title, intro, children }: { title: string; intro: str
                 )}
               >
                 {page.label}
+                {!unlocked && !isLoading && !page.open && (
+                  <>
+                    <Lock className="ml-1.5 inline h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="sr-only"> (locked)</span>
+                  </>
+                )}
               </Link>
             )
           })}
         </nav>
-        <MotionPreferences>{children}</MotionPreferences>
+        <MotionPreferences>{alwaysOpen ? children : <PlayGate>{children}</PlayGate>}</MotionPreferences>
       </div>
       <Footer />
     </main>

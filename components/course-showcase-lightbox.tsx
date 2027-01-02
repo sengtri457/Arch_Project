@@ -95,7 +95,7 @@ function LightboxBody({
                 </button>
               ))
             ) : (
-              <span className="text-xs font-mono uppercase tracking-wider text-zinc-400 truncate">
+              <span className="text-xs uppercase tracking-wider text-zinc-400 truncate">
                 Course Outcome Showcase
               </span>
             )}
@@ -141,7 +141,7 @@ function LightboxBody({
                   >
                     <ChevronRight className="w-5 h-5" aria-hidden="true" />
                   </button>
-                  <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/80 border border-zinc-700 text-[11px] font-mono text-zinc-200">
+                  <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/80 border border-zinc-700 text-[11px] text-zinc-200">
                     {safeImageIndex + 1} / {allImages.length}
                   </span>
                 </>
@@ -177,7 +177,7 @@ function LightboxBody({
 
           <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-zinc-800/80 p-5 sm:p-6 flex flex-col gap-5">
             <div className="space-y-2">
-              <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#9ACD32]/15 text-[#9ACD32] border border-[#9ACD32]/40 font-mono">
+              <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#9ACD32]/15 text-[#9ACD32] border border-[#9ACD32]/40">
                 {activeProject.category}
               </span>
               <h3 className="text-xl sm:text-2xl font-bold text-white leading-tight">
@@ -187,7 +187,7 @@ function LightboxBody({
 
             {activeProject.scope && (
               <div className="rounded-xl border border-[#9ACD32]/30 bg-[#9ACD32]/8 p-3.5 space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9ACD32] font-mono flex items-center gap-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9ACD32] flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5" aria-hidden="true" />
                   Deliverables / Scope
                 </p>
@@ -198,7 +198,7 @@ function LightboxBody({
             )}
 
             <div className="space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                 Project Brief
               </p>
               <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
@@ -208,7 +208,7 @@ function LightboxBody({
 
             {activeProject.skills.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono flex items-center gap-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#9ACD32]" aria-hidden="true" />
                   Skills You&apos;ll Build
                 </p>
@@ -227,7 +227,7 @@ function LightboxBody({
 
             {activeProject.software.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   Software Workflow
                 </p>
                 <div className="flex flex-wrap gap-1.5">

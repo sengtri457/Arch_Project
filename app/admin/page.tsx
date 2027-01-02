@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/components/auth-provider"
-import { Navigation } from "@/components/navigation"
-import { Footer } from "@/components/footer"
+import { AdminOverview } from "@/components/admin/admin-overview"
+import { AdminShell, type AdminTab } from "@/components/admin/admin-shell"
 import { createClient } from "@/lib/supabase/client"
 import { Profile } from "@/components/auth-provider"
 import { Course, getLessonCoverImage } from "@/lib/courses-data"
@@ -18,6 +18,8 @@ import { SyllabusDragList } from "@/components/admin/syllabus-drag-list"
 import { TrafficPanel } from "@/components/admin/traffic-panel"
 import { LootPanel } from "@/components/admin/loot-panel"
 import { JamsPanel } from "@/components/admin/jams-panel"
+import { ArcadePanel } from "@/components/admin/arcade-panel"
+import { PortfolioPanel } from "@/components/admin/portfolio-panel"
 import { buildInquiryMailto, buildGmailWebUrl } from "@/lib/inquiry-utils"
 import {
   MAX_BEHANCE_IMPORT_URLS,
@@ -40,11 +42,11 @@ const MySwal = Swal.mixin({
   confirmButtonColor: '#9ACD32',
   cancelButtonColor: '#27272a',
   customClass: {
-    popup: 'border border-zinc-800 rounded-2xl shadow-2xl font-sans text-white bg-zinc-950',
+    popup: 'border border-white/10 rounded-[6px] shadow-2xl font-sans text-white bg-[#090612]',
     title: 'text-white font-bold',
     htmlContainer: 'text-zinc-300',
-    confirmButton: 'px-5 py-2.5 rounded-xl font-semibold text-black hover:opacity-90 transition-opacity',
-    cancelButton: 'px-5 py-2.5 rounded-xl font-semibold hover:bg-zinc-800 transition-colors'
+    confirmButton: 'px-5 py-2.5 rounded-[6px] font-semibold text-black hover:opacity-90 transition-opacity',
+    cancelButton: 'px-5 py-2.5 rounded-[6px] font-semibold hover:bg-zinc-800 transition-colors'
   },
   buttonsStyling: true
 })
@@ -82,33 +84,20 @@ import { Button } from "@/components/ui/button"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { 
-  Users, 
-  BookOpen, 
   Layers,
-  FolderGit, 
-  ShieldAlert, 
   Settings, 
   UserPlus, 
   Plus, 
   Trash2, 
   Edit3, 
   Loader2, 
-  TrendingUp, 
-  FileText,
-  Lock,
-  Globe,
   Award,
   Tag,
-  Gift,
-  Trophy,
   Quote,
-  BarChart3,
   ChevronLeft,
   ChevronRight,
-  LogOut,
   Check,
   Star,
-  Sparkles,
   Play,
   CreditCard,
   DollarSign,
@@ -123,7 +112,6 @@ import {
   X
 } from "lucide-react"
 import {
-  BarChart,
   Bar,
   XAxis,
   YAxis,
@@ -138,7 +126,6 @@ import {
   Cell
 } from "recharts"
 
-type AdminTab = "overview" | "crm" | "courses" | "modules" | "projects" | "submissions" | "inquiries" | "analytics" | "plans" | "promos" | "testimonials" | "users" | "manual_access" | "student-showcase" | "media" | "payments" | "traffic" | "loot" | "jams"
 
 function generateLessonAssetFileName(originalName: string): string {
   const sanitizedName = originalName.replace(/[^a-zA-Z0-9.-]/g, '_')
@@ -163,7 +150,7 @@ function generateLessonThumbnailFileName(originalName: string): string {
 }
 
 export default function AdminDashboard() {
-  const { user, profile, loading, signOut } = useAuth()
+  const { user, profile, loading } = useAuth()
   const [activeTab, setActiveTab] = useState<AdminTab>("overview")
 
   const adminData = useAdminData(activeTab)
@@ -188,12 +175,18 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const tabParam = new URLSearchParams(window.location.search).get("tab")
-    const validTabs: AdminTab[] = ["overview", "analytics", "courses", "modules", "projects", "submissions", "crm", "plans", "promos", "testimonials", "inquiries", "users", "manual_access", "student-showcase", "media", "payments", "traffic", "loot", "jams"]
+    const validTabs: AdminTab[] = ["overview", "analytics", "courses", "modules", "projects", "submissions", "crm", "plans", "promos", "testimonials", "inquiries", "users", "manual_access", "student-showcase", "media", "payments", "traffic", "loot", "jams", "arcade", "portfolios"]
     if (tabParam && validTabs.includes(tabParam as AdminTab)) {
       setActiveTab(tabParam as AdminTab)
     }
   }, [])
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false)
+  const selectTab = (tab: AdminTab) => {
+    setActiveTab(tab)
+    // Keeps the same tab open after a page refresh.
+    // Passing the current state changes only the address. With null, Next.js also runs a router update on every click.
+    window.history.replaceState(window.history.state, "", `/admin?tab=${tab}`)
+    window.scrollTo(0, 0)
+  }
   const [submissionFilter, setSubmissionFilter] = useState<"pending" | "graded" | "all">("pending")
   const [submissionSearch, setSubmissionSearch] = useState("")
   const [selectedStudent, setSelectedStudent] = useState<Profile | null>(null)
@@ -2023,56 +2016,18 @@ export default function AdminDashboard() {
     { name: 'Instructors', value: profiles.filter(p => p.role === 'instructor').length },
     { name: 'Admins', value: profiles.filter(p => p.role === 'admin').length }
   ]
-  const COLORS = ['#9ACD32', '#8A2BE2', '#FF4500']
 
   if (loading) {
     return (
-      <main className="min-h-screen flex flex-col justify-between animate-pulse" style={{ backgroundColor: '#060010' }}>
-        <Navigation />
-
-        {/* Main Panel Content */}
-        <div className="flex-grow container mx-auto px-6 py-24 md:py-32 max-w-7xl relative z-10">
-          
-          {/* Layout Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            
-            {/* Sidebar Skeleton */}
-            <div className="lg:col-span-3 bg-zinc-950 border border-zinc-850 p-4 sm:p-5 rounded-2xl space-y-3 w-full">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                <div key={i} className="h-10 bg-zinc-900 border border-zinc-850/40 rounded-xl w-full" />
-              ))}
-            </div>
-
-            {/* Main Tab Board Content Skeleton */}
-            <div className="lg:col-span-9 bg-zinc-950 border border-zinc-850 p-6 sm:p-8 rounded-2xl min-h-[500px] space-y-8">
-              <div className="h-8 bg-zinc-900 rounded w-48" />
-              
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {[1, 2, 3, 4, 5, 6].map((i) => (
-                  <div key={i} className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl space-y-3">
-                    <div className="h-3 bg-zinc-805 rounded w-32" />
-                    <div className="h-8 bg-zinc-805 rounded w-16" />
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-xl space-y-4">
-                  <div className="h-5 bg-zinc-805 rounded w-48" />
-                  <div className="h-64 bg-zinc-805 rounded w-full" />
-                </div>
-                <div className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-xl space-y-4">
-                  <div className="h-5 bg-zinc-805 rounded w-48" />
-                  <div className="h-64 bg-zinc-805 rounded w-full" />
-                </div>
-              </div>
-            </div>
-
-          </div>
+      <div role="status" className="min-h-screen bg-[#060010] lg:flex">
+        <span className="sr-only">Loading the admin page</span>
+        <div className="h-16 border-b border-white/10 bg-[#090612] lg:h-screen lg:w-60 lg:border-b-0 lg:border-r" />
+        <div className="flex-1 animate-pulse space-y-6 px-4 py-6 sm:px-6 lg:p-8">
+          <div className="h-10 w-64 rounded-[6px] bg-white/5" />
+          <div className="h-28 rounded-[6px] bg-white/5" />
+          <div className="h-80 rounded-[6px] bg-white/5" />
         </div>
-
-        <Footer />
-      </main>
+      </div>
     )
   }
 
@@ -2081,359 +2036,33 @@ export default function AdminDashboard() {
   }
 
   return (
-    <main className="min-h-screen flex flex-col justify-between" style={{ backgroundColor: '#060010' }}>
-      <Navigation />
-
-      {/* Main Panel Content */}
-      <div className="flex-grow container mx-auto px-6 py-24 md:py-32 max-w-7xl relative z-10">
-        
-        {/* Header Title */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-zinc-800 pb-8 mb-10 gap-4">
-          <div>
-            <h1 className="text-4xl font-extrabold text-white flex items-center gap-2">
-              LMS Admin Portal
-            </h1>
-            <p className="text-zinc-400 text-sm mt-1">
-              Code-free course creation, student enrollment CRM, and project showcase management.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-sm bg-zinc-900 border border-zinc-850 px-4 py-2 rounded-lg text-zinc-300">
-              Welcome, <span className="font-semibold text-white">{profile.full_name}</span>
-            </div>
-            <Button
-              onClick={async () => {
-                await signOut()
-                router.push('/')
-              }}
-              variant="ghost"
-              className="text-red-400 hover:text-red-300 hover:bg-red-950/20 border border-red-950/40 rounded-lg px-4"
-            >
-              <LogOut className="w-4 h-4 mr-2" />
-              Sign Out
-            </Button>
-          </div>
-        </div>
-
-        {/* Dashboard Sidebar + Content Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative items-start">
-          
-          {/* Sidebar Menu */}
-          <div className={`${sidebarCollapsed ? 'lg:col-span-1' : 'lg:col-span-3'} lg:sticky lg:top-24 z-20 bg-zinc-900/90 border border-zinc-800 p-4 rounded-2xl space-y-4 backdrop-blur-md self-start transition-all duration-300 shadow-xl`}>
-            
-            {/* Collapse/Expand Toggle Button */}
-            <div className={`flex ${sidebarCollapsed ? 'justify-center' : 'justify-end'} border-b border-zinc-800 pb-2`}>
-              <button
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                className="text-zinc-300 hover:text-white p-1 hover:bg-zinc-800/60 rounded-lg transition-colors"
-                title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              >
-                {sidebarCollapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
-              </button>
-            </div>
-
-            {/* Group 1: Monitoring */}
-            <div>
-              {!sidebarCollapsed && (
-                <span className="text-[10px] font-bold text-zinc-400 tracking-widest uppercase px-3 block mb-2 transition-opacity duration-300">
-                  Monitoring
-                </span>
-              )}
-              <div className="space-y-1">
-                <button
-                  onClick={() => setActiveTab("overview")}
-                  title="Overview"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "overview" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <TrendingUp className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Overview</span>}
-                </button>
-                
-                <button
-                  onClick={() => setActiveTab("analytics")}
-                  title="Syllabus Analytics"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "analytics" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <BarChart3 className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Syllabus Analytics</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("traffic")}
-                  title="Website Traffic"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "traffic"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Globe className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Website Traffic</span>}
-                </button>
-              </div>
-            </div>
-
-            {/* Group 2: LMS Administration */}
-            <div>
-              {!sidebarCollapsed && (
-                <span className="text-[10px] font-bold text-zinc-400 tracking-widest uppercase px-3 block mb-2 transition-opacity duration-300">
-                  LMS Management
-                </span>
-              )}
-              <div className="space-y-1">
-                <button
-                  onClick={() => setActiveTab("courses")}
-                  title="Courses Builder"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "courses" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <BookOpen className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Courses Builder</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("modules")}
-                  title="Modules Manager"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "modules" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Layers className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Modules Manager</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("loot")}
-                  title="Asset Loot"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "loot"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Gift className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Asset Loot</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("jams")}
-                  title="Render Jams"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "jams"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Trophy className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Render Jams</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("submissions")}
-                  title="Homework Submissions"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center justify-between transition-all duration-300 ${
-                    activeTab === "submissions" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <FileText className="w-4 h-4" />
-                    {!sidebarCollapsed && <span>Submissions</span>}
-                  </span>
-                  {!sidebarCollapsed && (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      activeTab === "submissions" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300"
-                    }`}>
-                      {submissions.length}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("crm")}
-                  title="Student CRM"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "crm" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Student CRM</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("projects")}
-                  title="Projects Showcase"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "projects" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <FolderGit className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Projects Showcase</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("student-showcase")}
-                  title="Student Showcase"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "student-showcase" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Sparkles className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Student Showcase</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("media")}
-                  title="YouTube Videos"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "media" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Play className="w-4 h-4 animate-pulse" />
-                  {!sidebarCollapsed && <span>YouTube Videos</span>}
-                </button>
-              </div>
-            </div>
-
-            {/* Group 3: Sales & Communications */}
-            <div>
-              {!sidebarCollapsed && (
-                <span className="text-[10px] font-bold text-zinc-400 tracking-widest uppercase px-3 block mb-2 transition-opacity duration-300">
-                  Business
-                </span>
-              )}
-              <div className="space-y-1">
-                <button
-                  onClick={() => setActiveTab("testimonials")}
-                  title="Homepage Testimonials"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "testimonials"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Quote className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Testimonials</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("inquiries")}
-                  title="Inquiries"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center justify-between transition-all duration-300 ${
-                    activeTab === "inquiries" 
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10" 
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Globe className="w-4 h-4" />
-                    {!sidebarCollapsed && <span>Inquiries</span>}
-                  </span>
-                  {!sidebarCollapsed && (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      activeTab === "inquiries" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300"
-                    }`}>
-                      {messages.length}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("users")}
-                  title="User Management"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "users"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Users</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("manual_access")}
-                  title="Manual Access Control"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center transition-all duration-300 ${
-                    activeTab === "manual_access"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <Lock className="w-4 h-4" />
-                  {!sidebarCollapsed && <span>Manual Access</span>}
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("payments")}
-                  title="Payments & Accounting"
-                  className={`w-full ${sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-2.5 gap-3'} rounded-xl text-sm font-medium flex items-center justify-between transition-all duration-300 ${
-                    activeTab === "payments"
-                      ? "bg-[#9ACD32] text-black font-bold shadow-lg shadow-[#9ACD32]/10"
-                      : "text-zinc-300 hover:text-white hover:bg-zinc-800/60"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <DollarSign className="w-4 h-4" />
-                    {!sidebarCollapsed && <span>Accounting</span>}
-                  </span>
-                  {!sidebarCollapsed && (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      activeTab === "payments" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300"
-                    }`}>
-                      {payments.length}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Main Tab Board Content */}
-          <div className={`${sidebarCollapsed ? 'lg:col-span-11' : 'lg:col-span-9'} bg-zinc-950 border border-zinc-850 p-6 sm:p-8 rounded-2xl min-h-[500px] transition-all duration-300`}>
+    <AdminShell
+      active={activeTab}
+      onSelect={selectTab}
+      counts={{ submissions: submissions.length, inquiries: messages.length, payments: payments.length }}
+    >
+          <div className="min-h-[500px]">
             {loadingData ? (
               <div className="animate-pulse space-y-8">
-                <div className="h-8 bg-zinc-900 rounded w-48" />
+                <div className="h-8 bg-[#171223] rounded w-48" />
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {[1, 2, 3, 4, 5, 6].map((i) => (
-                    <div key={i} className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl space-y-3">
-                      <div className="h-3 bg-zinc-805 rounded w-32" />
-                      <div className="h-8 bg-zinc-805 rounded w-16" />
+                    <div key={i} className="bg-[#0e0a18] border border-white/10 p-5 rounded-[6px] space-y-3">
+                      <div className="h-3 bg-[#171223] rounded w-32" />
+                      <div className="h-8 bg-[#171223] rounded w-16" />
                     </div>
                   ))}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  <div className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-xl space-y-4">
-                    <div className="h-5 bg-zinc-805 rounded w-48" />
-                    <div className="h-64 bg-zinc-805 rounded w-full" />
+                  <div className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] space-y-4">
+                    <div className="h-5 bg-[#171223] rounded w-48" />
+                    <div className="h-64 bg-[#171223] rounded w-full" />
                   </div>
-                  <div className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-xl space-y-4">
-                    <div className="h-5 bg-zinc-805 rounded w-48" />
-                    <div className="h-64 bg-zinc-805 rounded w-full" />
+                  <div className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] space-y-4">
+                    <div className="h-5 bg-[#171223] rounded w-48" />
+                    <div className="h-64 bg-[#171223] rounded w-full" />
                   </div>
                 </div>
               </div>
@@ -2442,89 +2071,22 @@ export default function AdminDashboard() {
                 {activeTab === "traffic" && <TrafficPanel />}
                 {activeTab === "loot" && <LootPanel />}
                 {activeTab === "jams" && <JamsPanel />}
+                {activeTab === "arcade" && <ArcadePanel />}
+                {activeTab === "portfolios" && <PortfolioPanel />}
 
                 {/* 1. OVERVIEW TAB */}
                 {activeTab === "overview" && (
-                  <div className="space-y-8">
-                    <h2 className="text-2xl font-bold text-white">System Health Overview</h2>
-                    
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                      <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
-                        <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Total Registered Users</p>
-                        <p className="text-3xl font-bold text-white mt-2">{profiles.length}</p>
-                      </div>
-                      
-                      <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
-                        <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Active Courses</p>
-                        <p className="text-3xl font-bold text-white mt-2">{courses.length}</p>
-                      </div>
-                      
-                      <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
-                        <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Published Projects</p>
-                        <p className="text-3xl font-bold text-white mt-2">{projectsCount}</p>
-                      </div>
-                    </div>
-
-                    {/* Chart Analysis Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {/* BarChart: Course Enrollments */}
-                      <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
-                        <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-wider">Course Enrollments</h3>
-                        <div className="h-64">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={enrollmentChartData}>
-                              <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                              <XAxis dataKey="name" stroke="#71717a" fontSize={11} tickLine={false} />
-                              <YAxis stroke="#71717a" fontSize={11} tickLine={false} />
-                              <Tooltip 
-                                contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px' }}
-                                itemStyle={{ color: '#fff' }}
-                              />
-                              <Bar dataKey="students" fill="#9ACD32" radius={[4, 4, 0, 0]} />
-                            </BarChart>
-                          </ResponsiveContainer>
-                        </div>
-                      </div>
-
-                      {/* PieChart: User Directory breakdown */}
-                      <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
-                        <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-wider">User Directory Roles</h3>
-                        <div className="h-64 flex items-center justify-center">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                              <Pie
-                                data={studentRoleData}
-                                cx="50%"
-                                cy="50%"
-                                innerRadius={55}
-                                outerRadius={75}
-                                paddingAngle={5}
-                                dataKey="value"
-                              >
-                                {studentRoleData.map((entry, index) => (
-                                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                ))}
-                              </Pie>
-                              <Tooltip 
-                                contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', borderRadius: '12px' }}
-                              />
-                              <Legend formatter={(value) => <span className="text-zinc-400 text-xs font-medium">{value}</span>} />
-                            </PieChart>
-                          </ResponsiveContainer>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="bg-zinc-900/20 border border-zinc-850/60 p-6 rounded-xl space-y-4">
-                      <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                        <ShieldAlert className="w-5 h-5 text-primary" style={{ color: '#9ACD32' }} />
-                        Security RLS Rules Status
-                      </h3>
-                      <p className="text-sm text-zinc-400">
-                        Supabase Row Level Security is currently **Enabled** on all database tables. Guests are restricted to reading published projects and courses. Only accounts containing the `'admin'` profile role can write updates to projects, courses, and lessons.
-                      </p>
-                    </div>
-                  </div>
+                  <AdminOverview
+                    name={profile.full_name}
+                    users={profiles.length}
+                    courses={courses.length}
+                    projects={projectsCount}
+                    enrollments={enrollments.length}
+                    pendingPayments={payments.filter((p: any) => p.payment_status === "pending").length}
+                    enrollmentChart={enrollmentChartData}
+                    roles={studentRoleData}
+                    onSelect={selectTab}
+                  />
                 )}
 
                 {/* 2. STUDENT CRM TAB */}
@@ -2532,26 +2094,26 @@ export default function AdminDashboard() {
                   <div className="space-y-6">
                     <div className="flex justify-between items-center">
                       <h2 className="text-2xl font-bold text-white">Student CRM Directory</h2>
-                      <span className="text-xs font-semibold bg-zinc-800 text-zinc-300 px-3 py-1 rounded-full">
+                      <span className="whitespace-nowrap rounded-full bg-zinc-800 px-3 py-1 text-xs font-semibold text-zinc-300">
                         {profiles.length} total profiles
                       </span>
                     </div>
 
                     {/* Table list */}
-                    <div className="overflow-x-auto border border-zinc-850 rounded-xl">
+                    <div className="overflow-x-auto border border-white/10 rounded-[6px]">
                       <table className="w-full text-left border-collapse text-sm">
                         <thead>
-                          <tr className="bg-zinc-900/60 border-b border-zinc-850 text-zinc-400 font-semibold uppercase text-xs">
+                          <tr className="bg-[#171223]/60 border-b border-white/10 text-zinc-400 font-semibold text-xs">
                             <th className="p-4">Name</th>
                             <th className="p-4">Role</th>
                             <th className="p-4">Status</th>
                             <th className="p-4 text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-900">
+                        <tbody className="divide-y divide-white/10">
                           {profiles.map((p) => (
-                            <tr key={p.id} className="hover:bg-zinc-900/20 text-zinc-300">
-                              <td className="p-4 flex items-center gap-3 font-semibold text-white">
+                            <tr key={p.id} className="hover:bg-[#171223]/20 text-zinc-300">
+                              <td className="flex items-center gap-3 whitespace-nowrap p-4 font-semibold text-white">
                                 {p.avatar_url ? (
                                   <img src={p.avatar_url} alt="" className="w-8 h-8 rounded-full" />
                                 ) : (
@@ -2567,7 +2129,7 @@ export default function AdminDashboard() {
                                     ? 'bg-red-950/20 text-red-400 border-red-900/30' 
                                     : p.role === 'instructor' 
                                       ? 'bg-purple-950/20 text-purple-400 border-purple-900/30' 
-                                      : 'bg-zinc-850 text-zinc-400 border-zinc-800'
+                                      : 'bg-[#171223] text-zinc-400 border-white/10'
                                 }`}>
                                   {p.role}
                                 </span>
@@ -2575,12 +2137,12 @@ export default function AdminDashboard() {
                               <td className="p-4">
                                 <span className={`w-2.5 h-2.5 rounded-full inline-block ${p.is_active ? 'bg-green-500' : 'bg-zinc-600'}`} />
                               </td>
-                              <td className="p-4 text-right space-x-2">
+                              <td className="space-x-2 whitespace-nowrap p-4 text-right">
                                 <Button 
                                   onClick={() => setSelectedStudent(p)}
                                   size="sm" 
                                   variant="outline" 
-                                  className="border-zinc-850 text-xs text-zinc-300 hover:text-white"
+                                  className="border-white/10 text-xs text-zinc-300 hover:text-white"
                                 >
                                   View Stats
                                 </Button>
@@ -2589,7 +2151,7 @@ export default function AdminDashboard() {
                                     onClick={() => handleUpdateRole(p.id, 'admin')}
                                     size="sm" 
                                     variant="outline" 
-                                    className="border-zinc-850 text-xs text-zinc-300 hover:text-white"
+                                    className="border-white/10 text-xs text-zinc-300 hover:text-white"
                                   >
                                     Promote Admin
                                   </Button>
@@ -2598,7 +2160,7 @@ export default function AdminDashboard() {
                                     onClick={() => handleUpdateRole(p.id, 'student')}
                                     size="sm" 
                                     variant="outline" 
-                                    className="border-zinc-850 text-xs text-red-400 hover:text-red-300"
+                                    className="border-white/10 text-xs text-red-400 hover:text-red-300"
                                   >
                                     Demote
                                   </Button>
@@ -2621,31 +2183,31 @@ export default function AdminDashboard() {
 
                       return (
                         <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-                          <div className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-6 animate-in fade-in zoom-in-95 duration-200 custom-scrollbar text-zinc-300">
+                          <div className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-6 animate-in fade-in zoom-in-95 duration-200 custom-scrollbar text-zinc-300">
                             
                             {/* Modal Header */}
-                            <div className="flex justify-between items-start border-b border-zinc-800 pb-4">
+                            <div className="flex justify-between items-start border-b border-white/10 pb-4">
                               <div>
                                 <h3 className="text-2xl font-bold text-white">{selectedStudent.full_name}</h3>
-                                <p className="text-xs text-zinc-500 mt-1">{(selectedStudent as AdminProfileRow).email || "Email hidden"}</p>
+                                <p className="text-xs text-zinc-400 mt-1">{(selectedStudent as AdminProfileRow).email || "Email hidden"}</p>
                               </div>
-                              <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold border bg-zinc-855 text-zinc-400 border-zinc-800 uppercase">
+                              <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold border bg-[#171223] text-zinc-400 border-white/10 capitalize">
                                 {selectedStudent.role}
                               </span>
                             </div>
 
                             {/* Core stats grid */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                              <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-850">
-                                <p className="text-[10px] text-zinc-500 uppercase font-bold">Watch Time</p>
+                              <div className="bg-[#090612] p-4 rounded-[6px] border border-white/10">
+                                <p className="text-xs text-zinc-400 font-bold">Watch Time</p>
                                 <p className="text-xl font-bold text-white mt-1">{totalWatchedHours} Hours</p>
                               </div>
-                              <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-850">
-                                <p className="text-[10px] text-zinc-500 uppercase font-bold">Enrollments</p>
+                              <div className="bg-[#090612] p-4 rounded-[6px] border border-white/10">
+                                <p className="text-xs text-zinc-400 font-bold">Enrollments</p>
                                 <p className="text-xl font-bold text-white mt-1">{studentEnrollments.length} Courses</p>
                               </div>
-                              <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-850">
-                                <p className="text-[10px] text-zinc-500 uppercase font-bold">Certificates</p>
+                              <div className="bg-[#090612] p-4 rounded-[6px] border border-white/10">
+                                <p className="text-xs text-zinc-400 font-bold">Certificates</p>
                                 <p className="text-xl font-bold text-white mt-1">{studentCerts.length} Earned</p>
                               </div>
                             </div>
@@ -2654,7 +2216,7 @@ export default function AdminDashboard() {
                             <div className="space-y-4">
                               <h4 className="font-bold text-white text-sm">Course Enrollment Progress</h4>
                               {studentEnrollments.length === 0 ? (
-                                <p className="text-xs text-zinc-500 italic">Not enrolled in any courses yet.</p>
+                                <p className="text-xs text-zinc-400 italic">Not enrolled in any courses yet.</p>
                               ) : (
                                 <div className="space-y-3">
                                   {studentEnrollments.map(e => {
@@ -2668,29 +2230,29 @@ export default function AdminDashboard() {
                                     const cert = studentCerts.find(c => c.course_id === e.course_id)
 
                                     return (
-                                      <div key={e.enrollment_id} className="p-4 bg-zinc-950 rounded-xl border border-zinc-850 space-y-3">
+                                      <div key={e.enrollment_id} className="p-4 bg-[#090612] rounded-[6px] border border-white/10 space-y-3">
                                         <div className="flex justify-between items-center">
                                           <h5 className="text-xs font-bold text-white">{matchingCourse?.title || "Masterclass Course"}</h5>
                                           {cert && (
-                                            <span className="text-[9px] uppercase font-bold bg-[#9ACD32]/10 border border-[#9ACD32]/35 text-[#9ACD32] px-2 py-0.5 rounded flex items-center gap-1">
+                                            <span className="text-xs font-bold bg-[#9ACD32]/10 border border-[#9ACD32]/35 text-[#9ACD32] px-2 py-0.5 rounded flex items-center gap-1">
                                               <Award className="w-3 h-3" /> Cert Earned
                                             </span>
                                           )}
                                         </div>
-                                        <div className="flex items-center gap-3 text-xs text-zinc-500">
+                                        <div className="flex items-center gap-3 text-xs text-zinc-400">
                                           <span>Syllabus: {completedLessons.length} / {courseLessons.length} modules</span>
                                           <span>•</span>
                                           <span>Status: {e.status}</span>
                                         </div>
                                         {/* Progress Bar */}
                                         <div className="flex items-center gap-3">
-                                          <div className="flex-grow bg-zinc-900 h-2 rounded-full overflow-hidden">
+                                          <div className="flex-grow bg-[#171223] h-2 rounded-full overflow-hidden">
                                             <div 
                                               className="h-full bg-primary" 
                                               style={{ width: `${completionPercent}%`, backgroundColor: '#9ACD32' }}
                                             />
                                           </div>
-                                          <span className="text-[10px] font-bold text-zinc-400">{completionPercent}%</span>
+                                          <span className="text-xs font-bold text-zinc-400">{completionPercent}%</span>
                                         </div>
                                       </div>
                                     )
@@ -2703,18 +2265,18 @@ export default function AdminDashboard() {
                             <div className="space-y-4">
                               <h4 className="font-bold text-white text-sm">Graded Submissions</h4>
                               {studentSubmissions.length === 0 ? (
-                                <p className="text-xs text-zinc-500 italic">No submissions recorded for exercises.</p>
+                                <p className="text-xs text-zinc-400 italic">No submissions recorded for exercises.</p>
                               ) : (
                                 <div className="space-y-2.5 max-h-[180px] overflow-y-auto pr-1 custom-scrollbar">
                                   {studentSubmissions.map((s: any) => (
-                                    <div key={s.submission_id} className="p-3 bg-zinc-950 rounded-xl border border-zinc-850 flex justify-between items-start gap-4">
+                                    <div key={s.submission_id} className="p-3 bg-[#090612] rounded-[6px] border border-white/10 flex justify-between items-start gap-4">
                                       <div>
                                         <h5 className="text-xs font-semibold text-white">{s.exercises?.title || "Exercise Submission"}</h5>
-                                        <p className="text-[10px] text-zinc-500 mt-0.5 italic">"{s.instructor_feedback || "No feedback left yet"}"</p>
+                                        <p className="text-xs text-zinc-400 mt-0.5 italic">"{s.instructor_feedback || "No feedback left yet"}"</p>
                                       </div>
                                       <div className="text-right flex-shrink-0">
                                         <span className="text-xs font-bold text-primary" style={{ color: '#9ACD32' }}>{s.score}%</span>
-                                        <p className="text-[9px] text-zinc-500 mt-0.5">{s.status}</p>
+                                        <p className="text-xs text-zinc-400 mt-0.5">{s.status}</p>
                                       </div>
                                     </div>
                                   ))}
@@ -2723,7 +2285,7 @@ export default function AdminDashboard() {
                             </div>
 
                             {/* Modal Close Button */}
-                            <div className="pt-2 border-t border-zinc-800 flex justify-end">
+                            <div className="pt-2 border-t border-white/10 flex justify-end">
                               <Button 
                                 onClick={() => setSelectedStudent(null)} 
                                 className="bg-primary text-black font-semibold px-6" 
@@ -2744,14 +2306,14 @@ export default function AdminDashboard() {
                   <div className="space-y-8">
                     <div>
                       <h2 className="text-2xl font-bold text-white">Manual Access Control</h2>
-                      <p className="text-xs text-zinc-500 mt-1">
+                      <p className="text-xs text-zinc-400 mt-1">
                         Grant or revoke course access manually by student email. If the email doesn't have an account yet, they will automatically be enrolled when they sign up.
                       </p>
                     </div>
 
                     {/* Grant access form */}
-                    <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
-                      <h3 className="text-sm font-bold text-white uppercase tracking-wider">Grant Course Access</h3>
+                    <div className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] space-y-4">
+                      <h3 className="text-sm font-bold text-white">Grant Course Access</h3>
                       <form onSubmit={handleSaveManualAccess} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                         <div className="space-y-1.5">
                           <label className="text-xs text-zinc-400 font-semibold">Student Email</label>
@@ -2761,7 +2323,7 @@ export default function AdminDashboard() {
                             placeholder="student@example.com"
                             value={manualAccessEmail}
                             onChange={(e) => setManualAccessEmail(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-700"
+                            className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-700"
                           />
                         </div>
 
@@ -2771,7 +2333,7 @@ export default function AdminDashboard() {
                             required
                             value={manualAccessCourseId}
                             onChange={(e) => setManualAccessCourseId(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-400 focus:outline-none focus:border-zinc-700"
+                            className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-xs text-zinc-400 focus:outline-none focus:border-zinc-700"
                           >
                             <option value="">-- Choose Course --</option>
                             {courses.map((course) => (
@@ -2785,7 +2347,7 @@ export default function AdminDashboard() {
                         <Button
                           type="submit"
                           disabled={isSavingManualAccess}
-                          className="bg-primary text-black font-semibold h-10 rounded-xl transition-all flex items-center justify-center gap-1.5"
+                          className="bg-primary text-black font-semibold h-10 rounded-[6px] transition-all flex items-center justify-center gap-1.5"
                           style={{ backgroundColor: '#9ACD32', color: '#000' }}
                         >
                           {isSavingManualAccess ? (
@@ -2800,24 +2362,24 @@ export default function AdminDashboard() {
 
                     {/* Pending/Completed manual enrollments list */}
                     <div className="space-y-4">
-                      <h3 className="text-sm font-bold text-white uppercase tracking-wider">Granted Manual Access Logs</h3>
+                      <h3 className="text-sm font-bold text-white">Granted Manual Access Logs</h3>
                       
                       {pendingEnrollments.length === 0 ? (
-                        <div className="p-8 text-center bg-zinc-900/10 border border-zinc-850 rounded-2xl text-zinc-500 text-xs italic">
+                        <div className="p-8 text-center bg-[#0e0a18] border border-white/10 rounded-[6px] text-zinc-400 text-xs italic">
                           No manual course access records found.
                         </div>
                       ) : (
-                        <div className="rounded-2xl border border-zinc-850 overflow-hidden divide-y divide-zinc-850">
+                        <div className="rounded-[6px] border border-white/10 overflow-hidden divide-y divide-white/10">
                           {pendingEnrollments.map((record) => {
                             const course = courses.find((c) => c.course_id === record.course_id);
                             const courseTitle = course ? course.title : "Unknown Course";
                             
                             return (
-                              <div key={record.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-zinc-900/20 hover:bg-zinc-900/40 transition-colors">
+                              <div key={record.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-[#0e0a18] hover:bg-[#171223]/40 transition-colors">
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <span className="text-sm font-semibold text-white">{record.email}</span>
-                                    <span className={`text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
+                                    <span className={`text-xs capitalize font-semibold px-2 py-0.5 rounded-full ${
                                       record.status === 'completed' 
                                         ? "bg-green-950/40 text-green-400 border border-green-900/30" 
                                         : "bg-yellow-950/40 text-yellow-400 border border-yellow-900/30"
@@ -2825,26 +2387,26 @@ export default function AdminDashboard() {
                                       {record.status}
                                     </span>
                                     {record.payment_method && (
-                                      <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-950/40 text-blue-400 border border-blue-900/30">
+                                      <span className="text-xs capitalize font-bold px-2 py-0.5 rounded-full bg-blue-950/40 text-blue-400 border border-blue-900/30">
                                         {record.payment_method}
                                       </span>
                                     )}
                                     {record.amount && (
-                                      <span className="text-[10px] font-mono font-bold text-primary" style={{ color: "#9ACD32" }}>
+                                      <span className="text-xs font-bold text-primary" style={{ color: "#9ACD32" }}>
                                         ${parseFloat(record.amount).toFixed(2)}
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-zinc-500">
+                                  <p className="text-xs text-zinc-400">
                                     Course: <span className="text-zinc-300 font-medium">{courseTitle}</span>
                                   </p>
                                   {record.transaction_reference && (
-                                    <p className="text-[11px] font-mono text-zinc-400">
+                                    <p className="text-xs text-zinc-400">
                                       Ref / Tx: <span className="text-zinc-200">{record.transaction_reference}</span>
                                     </p>
                                   )}
                                   {record.proof_url && (
-                                    <p className="text-[11px] text-zinc-400">
+                                    <p className="text-xs text-zinc-400">
                                       Receipt:{" "}
                                       <a
                                         href={record.proof_url}
@@ -2857,7 +2419,7 @@ export default function AdminDashboard() {
                                       </a>
                                     </p>
                                   )}
-                                  <p className="text-[10px] text-zinc-600">
+                                  <p className="text-xs text-zinc-600">
                                     Logged: {new Date(record.created_at).toLocaleString()}
                                   </p>
                                 </div>
@@ -2866,7 +2428,7 @@ export default function AdminDashboard() {
                                   {record.status === 'pending' && (
                                     <Button
                                       onClick={() => handleApproveManualAccess(record.id)}
-                                      className="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 h-auto text-xs font-semibold rounded-lg flex items-center gap-1"
+                                      className="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 h-auto text-xs font-semibold rounded-[6px] flex items-center gap-1"
                                     >
                                       <Check className="w-3.5 h-3.5" />
                                       Approve
@@ -2875,7 +2437,7 @@ export default function AdminDashboard() {
                                   <Button
                                     variant="ghost"
                                     onClick={() => handleDeleteManualAccess(record.id, record.email, record.course_id)}
-                                    className="text-red-400 hover:text-red-300 hover:bg-red-950/20 px-3 py-1.5 h-auto text-xs font-semibold rounded-lg flex items-center gap-1"
+                                    className="text-red-400 hover:text-red-300 hover:bg-red-950/20 px-3 py-1.5 h-auto text-xs font-semibold rounded-[6px] flex items-center gap-1"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     Revoke
@@ -2895,25 +2457,25 @@ export default function AdminDashboard() {
                   <div className="space-y-6">
                     <div>
                       <h2 className="text-2xl font-bold text-white">User Management</h2>
-                      <p className="text-xs text-zinc-500 mt-1">
+                      <p className="text-xs text-zinc-400 mt-1">
                         {profiles.length} registered profiles. Changing a role takes effect on their next page load.
                       </p>
                     </div>
 
-                    <div className="rounded-2xl border border-zinc-850 overflow-hidden divide-y divide-zinc-850">
+                    <div className="rounded-[6px] border border-white/10 overflow-hidden divide-y divide-white/10">
                       {profiles.map((p) => (
-                        <div key={p.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-zinc-900/20 hover:bg-zinc-900/40 transition-colors">
+                        <div key={p.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-[#0e0a18] hover:bg-[#171223]/40 transition-colors">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-full overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-full overflow-hidden bg-[#090612] border border-white/10 flex items-center justify-center shrink-0">
                               {p.avatar_url ? (
                                 <img src={p.avatar_url} alt="" className="w-full h-full object-cover" />
                               ) : (
-                                <span className="text-xs font-bold text-zinc-500">{(p.full_name || "?").charAt(0).toUpperCase()}</span>
+                                <span className="text-xs font-bold text-zinc-400">{(p.full_name || "?").charAt(0).toUpperCase()}</span>
                               )}
                             </div>
                             <div className="min-w-0">
                               <h4 className="text-sm font-semibold text-white truncate">{p.full_name || "Unnamed user"}</h4>
-                              <p className="text-[11px] text-zinc-500 truncate">{(p as any).email || p.id}</p>
+                              <p className="text-xs text-zinc-400 truncate">{(p as any).email || p.id}</p>
                             </div>
                           </div>
 
@@ -2921,12 +2483,12 @@ export default function AdminDashboard() {
                             value={p.role}
                             onChange={(e) => handleUpdateRole(p.id, e.target.value as 'student' | 'instructor' | 'admin')}
                             disabled={p.id === user?.id}
-                            className={`bg-zinc-950 border rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none shrink-0 ${
+                            className={`bg-[#090612] border rounded-[6px] px-3 py-1.5 text-xs font-semibold focus:outline-none shrink-0 ${
                               p.role === "admin"
                                 ? "border-red-900/50 text-red-400"
                                 : p.role === "instructor"
                                   ? "border-blue-900/50 text-blue-400"
-                                  : "border-zinc-800 text-zinc-400"
+                                  : "border-white/10 text-zinc-400"
                             } ${p.id === user?.id ? "opacity-50 cursor-not-allowed" : ""}`}
                           >
                             <option value="student">student</option>
@@ -2954,7 +2516,7 @@ export default function AdminDashboard() {
 
                     <div className="grid grid-cols-1 gap-4">
                       {courses.map((course) => (
-                        <div key={course.course_id || course.id} className="p-4 bg-zinc-900/80 border border-zinc-800 rounded-xl flex items-center justify-between hover:border-zinc-700 transition-all shadow-sm">
+                        <div key={course.course_id || course.id} className="flex flex-col gap-4 rounded-[6px] border border-white/10 bg-[#0e0a18] p-4 transition-colors hover:border-white/20 sm:flex-row sm:items-center sm:justify-between">
                           <div className="flex items-center gap-4">
                              <img 
                               src={getMediaUrl(course.thumbnail_url || course.image || "/placeholder.svg")} 
@@ -2962,7 +2524,7 @@ export default function AdminDashboard() {
                                 e.currentTarget.src = "/placeholder.svg"
                               }}
                               alt="" 
-                              className="w-16 h-10 object-cover rounded border border-zinc-800" 
+                              className="w-16 h-10 object-cover rounded border border-white/10" 
                             />
                             <div>
                               <h4 className="font-bold text-white text-base">{course.title}</h4>
@@ -2978,14 +2540,14 @@ export default function AdminDashboard() {
                                 setShowSyllabusModal(true)
                               }}
                               size="sm" 
-                              className="bg-zinc-800 hover:bg-zinc-700 text-zinc-100 hover:text-white font-semibold text-xs border border-zinc-700 px-3.5 py-2 rounded-xl transition-all shadow-sm"
+                              className="bg-white/[0.06] hover:bg-white/10 text-zinc-100 hover:text-white font-semibold text-xs border border-white/15 px-3.5 py-2 rounded-[6px] transition-all shadow-sm"
                             >
                               Manage Syllabus
                             </Button>
                             <Link 
                               href={`/admin/courses/${course.course_id || course.id}/edit`}
                               prefetch={true}
-                              className="bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 p-2.5 rounded-xl transition-all shadow-sm inline-flex items-center justify-center cursor-pointer"
+                              className="bg-white/[0.06] hover:bg-white/10 text-zinc-200 hover:text-white border border-white/15 p-2.5 rounded-[6px] transition-all shadow-sm inline-flex items-center justify-center cursor-pointer"
                               title="Edit Course"
                             >
                               <Edit3 className="w-4 h-4 text-zinc-200" />
@@ -2993,7 +2555,7 @@ export default function AdminDashboard() {
                             <Button 
                               onClick={() => handleDeleteCourse(course.course_id || course.id)}
                               size="sm" 
-                              className="bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-200 border border-red-900/50 p-2.5 rounded-xl transition-all shadow-sm"
+                              className="bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-200 border border-red-900/50 p-2.5 rounded-[6px] transition-all shadow-sm"
                               title="Delete Course"
                             >
                               <Trash2 className="w-4 h-4 text-red-400" />
@@ -3009,7 +2571,7 @@ export default function AdminDashboard() {
                 {activeTab === "modules" && (
                   <div className="space-y-6">
                     {/* Header & Course Selector Bar */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-850 pb-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
                       <div>
                         <h2 className="text-2xl font-bold text-white flex items-center gap-2">
                           <Layers className="w-6 h-6 text-[#9ACD32]" />
@@ -3021,7 +2583,7 @@ export default function AdminDashboard() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5">
+                        <div className="flex items-center gap-2 bg-[#171223] border border-white/10 rounded-[6px] px-3 py-1.5">
                           <span className="text-xs font-semibold text-zinc-400">Course:</span>
                           <select
                             value={selectedModuleCourseId}
@@ -3032,7 +2594,7 @@ export default function AdminDashboard() {
                             className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer"
                           >
                             {courses.map((c) => (
-                              <option key={c.course_id || c.id} value={c.course_id || c.id} className="bg-zinc-900 text-white">
+                              <option key={c.course_id || c.id} value={c.course_id || c.id} className="bg-[#171223] text-white">
                                 {c.title}
                               </option>
                             ))}
@@ -3047,7 +2609,7 @@ export default function AdminDashboard() {
                               handleOpenCreateModule()
                             }
                           }}
-                          className="bg-[#9ACD32] hover:bg-[#8ab82b] text-black font-semibold text-xs py-2.5 rounded-xl flex items-center gap-1.5"
+                          className="bg-[#9ACD32] hover:bg-[#8ab82b] text-black font-semibold text-xs py-2.5 rounded-[6px] flex items-center gap-1.5"
                         >
                           <Plus className="w-4 h-4" />
                           Create New Module
@@ -3057,17 +2619,17 @@ export default function AdminDashboard() {
 
                     {/* Stats & Info banner */}
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                      <div className="bg-zinc-900/40 border border-zinc-850 p-4 rounded-xl">
-                        <p className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider">Total Modules</p>
+                      <div className="bg-[#0e0a18] border border-white/10 p-4 rounded-[6px]">
+                        <p className="text-xs text-zinc-400 font-bold">Total Modules</p>
                         <p className="text-2xl font-bold text-white mt-1">{modulesTabModules.length}</p>
                       </div>
-                      <div className="bg-zinc-900/40 border border-zinc-850 p-4 rounded-xl">
-                        <p className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider">Syllabus Lessons</p>
+                      <div className="bg-[#0e0a18] border border-white/10 p-4 rounded-[6px]">
+                        <p className="text-xs text-zinc-400 font-bold">Syllabus Lessons</p>
                         <p className="text-2xl font-bold text-white mt-1">{modulesTabLessons.length}</p>
                       </div>
-                      <div className="col-span-2 sm:col-span-1 bg-zinc-900/40 border border-zinc-850 p-4 rounded-xl flex items-center justify-between">
+                      <div className="col-span-2 sm:col-span-1 bg-[#0e0a18] border border-white/10 p-4 rounded-[6px] flex items-center justify-between">
                         <div>
-                          <p className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider">Selected Course</p>
+                          <p className="text-xs text-zinc-400 font-bold">Selected Course</p>
                           <p className="text-sm font-bold text-[#9ACD32] truncate mt-1">
                             {courses.find((c) => (c.course_id || c.id) === selectedModuleCourseId)?.title || "Select Course"}
                           </p>
@@ -3082,7 +2644,7 @@ export default function AdminDashboard() {
                         <span>Loading modules data...</span>
                       </div>
                     ) : modulesTabModules.length === 0 ? (
-                      <div className="text-center py-16 bg-zinc-900/20 border border-zinc-850 rounded-2xl space-y-3">
+                      <div className="text-center py-16 bg-[#0e0a18] border border-white/10 rounded-[6px] space-y-3">
                         <Layers className="w-10 h-10 text-zinc-600 mx-auto opacity-50" />
                         <h3 className="text-sm font-bold text-white">No Modules Created Yet</h3>
                         <p className="text-xs text-zinc-400 max-w-sm mx-auto">
@@ -3099,29 +2661,29 @@ export default function AdminDashboard() {
                           return (
                             <div
                               key={mod.module_id || idx}
-                              className="bg-zinc-900/30 border border-zinc-850/90 rounded-2xl p-5 space-y-4 hover:border-zinc-750 transition-colors"
+                              className="bg-[#0e0a18] border border-white/10 rounded-[6px] p-5 space-y-4 hover:border-zinc-750 transition-colors"
                             >
                               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                                 <div className="flex items-start sm:items-center gap-4 min-w-0">
                                   {/* Module Cover Image */}
-                                  <div className="w-20 h-14 rounded-xl overflow-hidden bg-black border border-zinc-800 shrink-0 relative">
+                                  <div className="w-20 h-14 rounded-[6px] overflow-hidden bg-black border border-white/10 shrink-0 relative">
                                     <img
                                       src={getMediaUrl(mod.cover_image_url || mod.cover_image || "/placeholder.svg")}
                                       onError={(e) => { e.currentTarget.src = "/placeholder.svg" }}
                                       alt=""
                                       className="w-full h-full object-cover"
                                     />
-                                    <span className="absolute bottom-1 right-1 text-[9px] font-mono font-bold px-1 bg-black/80 rounded text-zinc-300">
+                                    <span className="absolute bottom-1 right-1 text-xs font-bold px-1 bg-black/80 rounded text-zinc-300">
                                       #{mod.order_index || idx + 1}
                                     </span>
                                   </div>
 
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-2 mb-1">
-                                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">
+                                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20">
                                         Module {String(mod.order_index || idx + 1).padStart(2, '0')}
                                       </span>
-                                      <span className="text-[10px] text-zinc-500 font-mono">
+                                      <span className="text-xs text-zinc-400">
                                         {assignedLessons.length} Lessons Assigned
                                       </span>
                                     </div>
@@ -3137,7 +2699,7 @@ export default function AdminDashboard() {
                                     onClick={() => handleOpenAssignLessons(mod)}
                                     size="sm"
                                     variant="outline"
-                                    className="border-zinc-800 text-xs text-zinc-300 hover:text-white"
+                                    className="border-white/10 text-xs text-zinc-300 hover:text-white"
                                   >
                                     Assign Lessons ({assignedLessons.length})
                                   </Button>
@@ -3166,7 +2728,7 @@ export default function AdminDashboard() {
                               </div>
 
                               {/* Lessons inside module */}
-                              <div className="pt-3 border-t border-zinc-850/60 space-y-2">
+                              <div className="pt-3 border-t border-white/10 space-y-2">
                                 <div className="flex items-center justify-between text-xs font-semibold text-zinc-400 mb-1">
                                   <span>Assigned Lessons List</span>
                                   <button
@@ -3176,14 +2738,14 @@ export default function AdminDashboard() {
                                         router.push(`/admin/courses/${encodeURIComponent(selectedModuleCourseId)}/lessons/new`)
                                       }
                                     }}
-                                    className="text-[11px] text-[#9ACD32] hover:underline flex items-center gap-1"
+                                    className="text-xs text-[#9ACD32] hover:underline flex items-center gap-1"
                                   >
                                     <Plus className="w-3 h-3" /> Add Lesson
                                   </button>
                                 </div>
 
                                 {assignedLessons.length === 0 ? (
-                                  <p className="text-[11px] text-zinc-500 italic py-1">
+                                  <p className="text-xs text-zinc-400 italic py-1">
                                     No lessons assigned to this module yet. Click "Assign Lessons" to select lessons.
                                   </p>
                                 ) : (
@@ -3191,10 +2753,10 @@ export default function AdminDashboard() {
                                     {assignedLessons.map((les: any, lIdx: number) => (
                                       <div
                                         key={les.lesson_id || lIdx}
-                                        className="p-2.5 bg-zinc-950/70 border border-zinc-850 rounded-xl flex items-center justify-between text-xs group hover:border-zinc-700 transition-colors"
+                                        className="p-2.5 bg-[#090612]/70 border border-white/10 rounded-[6px] flex items-center justify-between text-xs group hover:border-zinc-700 transition-colors"
                                       >
                                         <div className="flex items-center gap-2.5 min-w-0">
-                                          <span className="w-5 h-5 rounded-full bg-zinc-850 text-zinc-400 flex items-center justify-center text-[10px] font-mono shrink-0 font-bold">
+                                          <span className="w-5 h-5 rounded-full bg-[#171223] text-zinc-400 flex items-center justify-center text-xs shrink-0 font-bold">
                                             {les.order_index || lIdx + 1}
                                           </span>
                                           <span className="text-zinc-200 font-medium truncate">{les.title}</span>
@@ -3202,7 +2764,7 @@ export default function AdminDashboard() {
 
                                         <div className="flex items-center gap-1.5 shrink-0 ml-2">
                                           {les.is_preview && (
-                                            <span className="text-[9px] uppercase font-bold px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                                            <span className="text-xs font-bold px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
                                               Preview
                                             </span>
                                           )}
@@ -3266,14 +2828,14 @@ export default function AdminDashboard() {
                           <Button
                             onClick={handleSyncBehanceProjects}
                             disabled={isSyncingBehance}
-                            className="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 border border-zinc-850"
+                            className="bg-white/[0.06] hover:bg-white/10 text-white font-semibold flex items-center gap-1.5 border border-white/10"
                           >
                             <RefreshCw className={`w-4 h-4 ${isSyncingBehance ? 'animate-spin' : ''}`} />
                             {isSyncingBehance ? "Syncing..." : "Sync Behance"}
                           </Button>
                           <Button
                             onClick={() => setShowBehanceImportModal(true)}
-                            className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-1.5 border border-zinc-800"
+                            className="bg-[#171223] hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-1.5 border border-white/10"
                           >
                             <Upload className="w-4 h-4" />
                             Import URLs
@@ -3311,10 +2873,10 @@ export default function AdminDashboard() {
                       </div>
 
                       {/* Search, Filter & Page Size Bar */}
-                      <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between bg-zinc-900/20 border border-zinc-850 p-4 rounded-2xl">
+                      <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between bg-[#0e0a18] border border-white/10 p-4 rounded-[6px]">
                         <div className="relative flex-1 min-w-[200px]">
-                          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-500">
-                            <Search className="w-4 h-4 text-zinc-500" />
+                          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+                            <Search className="w-4 h-4 text-zinc-400" />
                           </span>
                           <input
                             type="text"
@@ -3324,7 +2886,7 @@ export default function AdminDashboard() {
                               setProjectSearchInput(e.target.value)
                               setProjectPage(1)
                             }}
-                            className="w-full bg-zinc-900/40 border border-zinc-800 rounded-xl pl-9 pr-9 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 placeholder:text-zinc-500"
+                            className="w-full bg-[#0e0a18] border border-white/10 rounded-[6px] pl-9 pr-9 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 placeholder:text-zinc-400"
                           />
                           {projectSearchInput && (
                             <button
@@ -3334,7 +2896,7 @@ export default function AdminDashboard() {
                                 setDebouncedProjectSearch("")
                                 setProjectPage(1)
                               }}
-                              className="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-500 hover:text-white"
+                              className="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-400 hover:text-white"
                               aria-label="Clear search"
                             >
                               <X className="w-4 h-4" />
@@ -3350,7 +2912,7 @@ export default function AdminDashboard() {
                               setProjectCategoryFilter(e.target.value)
                               setProjectPage(1)
                             }}
-                            className="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-700"
+                            className="bg-[#171223]/60 border border-white/10 rounded-[6px] px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-700"
                           >
                             {ADMIN_PROJECT_CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
@@ -3359,7 +2921,7 @@ export default function AdminDashboard() {
                             ))}
                           </select>
 
-                          <div className="flex items-center bg-zinc-900/60 border border-zinc-800 rounded-xl p-1 gap-1">
+                          <div className="flex items-center bg-[#171223]/60 border border-white/10 rounded-[6px] p-1 gap-1">
                             {(
                               [
                                 { id: "all", label: "All" },
@@ -3374,7 +2936,7 @@ export default function AdminDashboard() {
                                   setProjectSourceFilter(src.id)
                                   setProjectPage(1)
                                 }}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                                className={`px-2.5 py-1 rounded-[6px] text-xs font-medium transition-colors ${
                                   projectSourceFilter === src.id
                                     ? "bg-[#9ACD32] text-black font-semibold"
                                     : "text-zinc-400 hover:text-white"
@@ -3392,7 +2954,7 @@ export default function AdminDashboard() {
                               setProjectPageSize(Number(e.target.value))
                               setProjectPage(1)
                             }}
-                            className="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-700"
+                            className="bg-[#171223]/60 border border-white/10 rounded-[6px] px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-700"
                           >
                             {ADMIN_PROJECTS_PAGE_SIZES.map((size) => (
                               <option key={size} value={size}>
@@ -3409,13 +2971,13 @@ export default function AdminDashboard() {
                           {[1, 2, 3, 4, 5].map((n) => (
                             <div
                               key={n}
-                              className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-xl flex items-center justify-between"
+                              className="p-4 bg-[#0e0a18] border border-white/10 rounded-[6px] flex items-center justify-between"
                             >
                               <div className="flex items-center gap-4">
                                 <div className="w-16 h-10 bg-zinc-800 rounded" />
                                 <div className="space-y-2">
                                   <div className="h-4 w-44 bg-zinc-800 rounded" />
-                                  <div className="h-3 w-32 bg-zinc-850 rounded" />
+                                  <div className="h-3 w-32 bg-[#171223] rounded" />
                                 </div>
                               </div>
                               <div className="h-8 w-16 bg-zinc-800 rounded" />
@@ -3423,7 +2985,7 @@ export default function AdminDashboard() {
                           ))}
                         </div>
                       ) : projectsPageQuery.isError ? (
-                        <div className="p-6 bg-red-950/20 border border-red-900/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="p-6 bg-red-950/20 border border-red-900/40 rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                           <div className="flex items-center gap-3 text-red-300 text-sm">
                             <AlertTriangle className="w-5 h-5 shrink-0" />
                             <span>Failed to load projects. Please check your connection and try again.</span>
@@ -3438,7 +3000,7 @@ export default function AdminDashboard() {
                           </Button>
                         </div>
                       ) : paginatedProjects.length === 0 ? (
-                        <div className="p-10 bg-zinc-900/20 border border-zinc-850 rounded-2xl text-center space-y-3">
+                        <div className="p-10 bg-[#0e0a18] border border-white/10 rounded-[6px] text-center space-y-3">
                           <p className="text-zinc-300 font-medium">
                             {hasActiveProjectFilters
                               ? "No projects match your current search or filters."
@@ -3455,7 +3017,7 @@ export default function AdminDashboard() {
                                 setProjectSourceFilter("all")
                                 setProjectPage(1)
                               }}
-                              className="border-zinc-800 text-zinc-300 hover:bg-zinc-900"
+                              className="border-white/10 text-zinc-300 hover:bg-[#171223]"
                             >
                               Clear Filters
                             </Button>
@@ -3471,7 +3033,7 @@ export default function AdminDashboard() {
                             const rowId = project.project_id || project.id
                             const isOpeningEdit = loadingEditProjectId === rowId
                             return (
-                              <div key={rowId} className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-xl flex items-center justify-between hover:border-zinc-800 transition-colors">
+                              <div key={rowId} className="p-4 bg-[#0e0a18] border border-white/10 rounded-[6px] flex items-center justify-between hover:border-white/10 transition-colors">
                                 <div className="flex items-center gap-4 min-w-0">
                                   <img 
                                     src={getMediaUrl(project.cover_image_url || project.image || "/placeholder.svg")} 
@@ -3483,19 +3045,19 @@ export default function AdminDashboard() {
                                       e.currentTarget.src = "/placeholder.svg"
                                     }}
                                     alt="" 
-                                    className="w-16 h-10 object-cover rounded shrink-0 bg-zinc-950" 
+                                    className="w-16 h-10 object-cover rounded shrink-0 bg-[#090612]" 
                                   />
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
                                       <h4 className="font-bold text-white truncate">{project.title}</h4>
                                       {project.is_featured && (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
                                           <Star className="w-2.5 h-2.5 fill-amber-300" />
                                           Featured
                                         </span>
                                       )}
                                       {(project.behance_url || project.behance_id) && (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30">
                                           Behance
                                           {project.behance_url && (
                                             <a
@@ -3547,8 +3109,8 @@ export default function AdminDashboard() {
 
                       {/* Pagination Controls */}
                       {totalProjectPages > 1 && (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-zinc-900">
-                          <p className="text-xs text-zinc-500">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-white/10">
+                          <p className="text-xs text-zinc-400">
                             Showing {startIdx}–{endIdx} of {totalFilteredProjects} projects (Page {safeProjectPage} of {totalProjectPages})
                           </p>
                           <div className="flex items-center flex-wrap gap-1.5">
@@ -3557,7 +3119,7 @@ export default function AdminDashboard() {
                               onClick={() => setProjectPage((p) => Math.max(1, p - 1))}
                               size="sm"
                               variant="outline"
-                              className="border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                              className="border-white/10 text-xs hover:bg-[#171223] text-zinc-300"
                             >
                               <ChevronLeft className="w-4 h-4" /> Previous
                             </Button>
@@ -3566,7 +3128,7 @@ export default function AdminDashboard() {
                               entry === "ellipsis" ? (
                                 <span
                                   key={`ellipsis-${idx}`}
-                                  className="px-2 text-xs text-zinc-500 select-none"
+                                  className="px-2 text-xs text-zinc-400 select-none"
                                 >
                                   ...
                                 </span>
@@ -3580,7 +3142,7 @@ export default function AdminDashboard() {
                                   className={
                                     entry === safeProjectPage
                                       ? "text-xs font-bold text-black hover:opacity-90"
-                                      : "border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                                      : "border-white/10 text-xs hover:bg-[#171223] text-zinc-300"
                                   }
                                   style={
                                     entry === safeProjectPage
@@ -3598,7 +3160,7 @@ export default function AdminDashboard() {
                               onClick={() => setProjectPage((p) => Math.min(totalProjectPages, p + 1))}
                               size="sm"
                               variant="outline"
-                              className="border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                              className="border-white/10 text-xs hover:bg-[#171223] text-zinc-300"
                             >
                               Next <ChevronRight className="w-4 h-4" />
                             </Button>
@@ -3646,12 +3208,12 @@ export default function AdminDashboard() {
 
                     <div className="grid grid-cols-1 gap-4">
                       {studentWork.length === 0 ? (
-                        <div className="text-center py-12 bg-zinc-900/20 border border-zinc-850 rounded-2xl text-zinc-400">
+                        <div className="text-center py-12 bg-[#0e0a18] border border-white/10 rounded-[6px] text-zinc-400">
                           No student showcase posts found. Click &quot;Create Showcase Post&quot; to publish one!
                         </div>
                       ) : (
                         studentWork.map((post) => (
-                          <div key={post.id} className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-2xl flex items-center justify-between hover:border-zinc-800 transition-colors">
+                          <div key={post.id} className="p-4 bg-[#0e0a18] border border-white/10 rounded-[6px] flex items-center justify-between hover:border-white/10 transition-colors">
                             <div className="flex items-center gap-4">
                               <img 
                                 src={getMediaUrl(post.cover_image_url || "/placeholder.svg")} 
@@ -3659,14 +3221,14 @@ export default function AdminDashboard() {
                                   e.currentTarget.src = "/placeholder.svg"
                                 }}
                                 alt="" 
-                                className="w-16 h-10 object-cover rounded bg-zinc-950" 
+                                className="w-16 h-10 object-cover rounded bg-[#090612]" 
                               />
                               <div>
                                 <h4 className="font-bold text-white">{post.title}</h4>
                                 <p className="text-xs text-zinc-400 mt-0.5">
                                   Student: <strong className="text-white">{post.student_name}</strong> • Field: {post.architecture_field || "N/A"} • Rating: {post.average_rating ? `${post.average_rating} ★ (${post.ratings_count})` : "No ratings yet"}
                                 </p>
-                                <p className="text-[10px] text-zinc-500 mt-0.5">
+                                <p className="text-xs text-zinc-400 mt-0.5">
                                   Software: {post.software_used} • Status: {post.is_published ? <span className="text-green-400">Published</span> : <span className="text-yellow-400">Draft</span>}
                                 </p>
                               </div>
@@ -3725,7 +3287,7 @@ export default function AdminDashboard() {
                         <Button
                           onClick={handleSyncChannelVideos}
                           disabled={isSyncingVideos}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 border border-zinc-850"
+                          className="bg-white/[0.06] hover:bg-white/10 text-white font-semibold flex items-center gap-1.5 border border-white/10"
                         >
                           <Play className={`w-4 h-4 ${isSyncingVideos ? 'animate-spin' : ''}`} />
                           {isSyncingVideos ? "Syncing..." : "Sync Channel"}
@@ -3754,17 +3316,17 @@ export default function AdminDashboard() {
                     </div>
 
                     {/* Filter & Search */}
-                    <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-zinc-900/20 border border-zinc-850 p-4 rounded-2xl">
+                    <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-[#0e0a18] border border-white/10 p-4 rounded-[6px]">
                       <div className="relative w-full sm:max-w-xs">
-                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-500">
-                          <Play className="w-3 h-3 text-zinc-500" />
+                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+                          <Play className="w-3 h-3 text-zinc-400" />
                         </span>
                         <input
                           type="text"
                           placeholder="Search videos..."
                           value={videoSearchQuery}
                           onChange={(e) => setVideoSearchQuery(e.target.value)}
-                          className="w-full bg-zinc-900/40 border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 placeholder:text-zinc-500"
+                          className="w-full bg-[#0e0a18] border border-white/10 rounded-[6px] pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 placeholder:text-zinc-400"
                         />
                       </div>
                       <div className="flex gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
@@ -3772,10 +3334,10 @@ export default function AdminDashboard() {
                           <button
                             key={cat}
                             onClick={() => setVideoCategoryFilter(cat)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 ${
+                            className={`px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all shrink-0 ${
                               videoCategoryFilter === cat
                                 ? "bg-[#9ACD32] text-black font-semibold"
-                                : "bg-zinc-900/60 text-zinc-400 hover:text-white"
+                                : "bg-[#171223]/60 text-zinc-400 hover:text-white"
                             }`}
                           >
                             {cat}
@@ -3786,7 +3348,7 @@ export default function AdminDashboard() {
 
                     <div className="grid grid-cols-1 gap-4">
                       {youtubeVideos.length === 0 ? (
-                        <div className="text-center py-12 bg-zinc-900/20 border border-zinc-850 rounded-2xl text-zinc-400">
+                        <div className="text-center py-12 bg-[#0e0a18] border border-white/10 rounded-[6px] text-zinc-400">
                           No YouTube videos found. Click &quot;Add YouTube Video&quot; to publish your first one!
                         </div>
                       ) : (
@@ -3800,16 +3362,16 @@ export default function AdminDashboard() {
 
                           if (filtered.length === 0) {
                             return (
-                              <div className="text-center py-12 bg-zinc-900/20 border border-zinc-850 rounded-2xl text-zinc-400">
+                              <div className="text-center py-12 bg-[#0e0a18] border border-white/10 rounded-[6px] text-zinc-400">
                                 No videos match your selected category or search filters.
                               </div>
                             )
                           }
 
                           return filtered.map((video) => (
-                            <div key={video.id} className="p-4 bg-zinc-900/40 border border-zinc-850 rounded-2xl flex items-center justify-between hover:border-zinc-800 transition-colors">
+                            <div key={video.id} className="p-4 bg-[#0e0a18] border border-white/10 rounded-[6px] flex items-center justify-between hover:border-white/10 transition-colors">
                               <div className="flex items-center gap-4">
-                                <div className="relative w-16 h-10 object-cover rounded overflow-hidden bg-zinc-950 flex-shrink-0">
+                                <div className="relative w-16 h-10 object-cover rounded overflow-hidden bg-[#090612] flex-shrink-0">
                                   <img 
                                     src={`https://img.youtube.com/vi/${video.video_id}/hqdefault.jpg`} 
                                     alt="" 
@@ -3823,15 +3385,15 @@ export default function AdminDashboard() {
                                   <div className="flex items-center gap-2">
                                     <h4 className="font-bold text-white line-clamp-1">{video.title}</h4>
                                     {video.is_featured && (
-                                      <span className="text-[9px] bg-yellow-500/20 text-yellow-500 font-semibold px-1.5 py-0.5 rounded border border-yellow-500/30">
+                                      <span className="text-xs bg-yellow-500/20 text-yellow-500 font-semibold px-1.5 py-0.5 rounded border border-yellow-500/30">
                                         Featured
                                       </span>
                                     )}
                                   </div>
                                   <p className="text-xs text-zinc-400 mt-0.5">
-                                    Category: <strong className="text-zinc-300">{video.category}</strong> • ID: <code className="text-zinc-500 bg-zinc-950 px-1 py-0.5 rounded text-[10px]">{video.video_id}</code>
+                                    Category: <strong className="text-zinc-300">{video.category}</strong> • ID: <code className="text-zinc-400 bg-[#090612] px-1 py-0.5 rounded text-xs">{video.video_id}</code>
                                   </p>
-                                  <p className="text-[10px] text-zinc-500 mt-0.5">
+                                  <p className="text-xs text-zinc-400 mt-0.5">
                                     Published: {new Date(video.published_at).toLocaleDateString()}
                                   </p>
                                 </div>
@@ -3895,7 +3457,7 @@ export default function AdminDashboard() {
                             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                               submissionFilter === chip.key
                                 ? "bg-[#9ACD32] text-black border-[#9ACD32]"
-                                : "border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
+                                : "border-white/10 text-zinc-400 hover:text-white hover:border-zinc-700"
                             }`}
                           >
                             {chip.label}
@@ -3907,16 +3469,16 @@ export default function AdminDashboard() {
                         value={submissionSearch}
                         onChange={(e) => setSubmissionSearch(e.target.value)}
                         placeholder="Search student name..."
-                        className="w-full sm:w-64 bg-zinc-950 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700"
+                        className="w-full sm:w-64 bg-[#090612] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700"
                       />
                     </div>
 
                     {submissions.length === 0 ? (
-                      <div className="text-center py-12 border border-dashed border-zinc-850 rounded-xl text-zinc-400">
+                      <div className="text-center py-12 border border-dashed border-white/10 rounded-[6px] text-zinc-400">
                         No submissions recorded yet.
                       </div>
                     ) : filteredSubmissions.length === 0 ? (
-                      <div className="text-center py-12 border border-dashed border-zinc-850 rounded-xl text-zinc-400">
+                      <div className="text-center py-12 border border-dashed border-white/10 rounded-[6px] text-zinc-400">
                         No submissions match this filter.
                       </div>
                     ) : (
@@ -3926,18 +3488,18 @@ export default function AdminDashboard() {
                           const fileObj = files[0] || {}
 
                           return (
-                            <div key={sub.submission_id} className="bg-zinc-900/30 border border-zinc-850 p-5 rounded-xl space-y-4">
+                            <div key={sub.submission_id} className="bg-[#0e0a18] border border-white/10 p-5 rounded-[6px] space-y-4">
                               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                                 <div className="flex items-center gap-3 min-w-0">
-                                  <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center font-bold text-zinc-300 shrink-0">
+                                  <div className="w-10 h-10 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-bold text-zinc-300 shrink-0">
                                     {sub.profiles?.full_name?.charAt(0).toUpperCase() || "S"}
                                   </div>
                                   <div className="min-w-0">
                                     <h4 className="text-sm font-semibold text-white truncate">{sub.profiles?.full_name || "Unknown Student"}</h4>
-                                    <p className="text-xs text-zinc-500">{new Date(sub.submitted_at).toLocaleDateString()}</p>
+                                    <p className="text-xs text-zinc-400">{new Date(sub.submitted_at).toLocaleDateString()}</p>
                                   </div>
                                 </div>
-                                <span className={`px-2.5 py-1 text-xs font-semibold rounded-full uppercase border ${
+                                <span className={`px-2.5 py-1 text-xs font-semibold rounded-full capitalize border ${
                                   sub.status === 'graded'
                                     ? 'bg-green-950/20 text-green-400 border-green-900/30'
                                     : 'bg-yellow-950/20 text-yellow-400 border-yellow-900/30'
@@ -3946,11 +3508,11 @@ export default function AdminDashboard() {
                                 </span>
                               </div>
 
-                              <div className="bg-zinc-950/50 border border-zinc-850/60 p-4 rounded-lg space-y-2">
-                                <p className="text-xs text-zinc-400 font-semibold uppercase tracking-wider">Exercise requirement:</p>
+                              <div className="bg-[#090612]/50 border border-white/10 p-4 rounded-[6px] space-y-2">
+                                <p className="text-xs text-zinc-400 font-semibold">Exercise requirement:</p>
                                 <h3 className="text-sm text-white font-bold">{sub.exercises?.title || "Practice Task"}</h3>
                                 <div className="pt-2">
-                                  <p className="text-xs text-zinc-400 font-semibold uppercase tracking-wider">Submitted Link:</p>
+                                  <p className="text-xs text-zinc-400 font-semibold">Submitted Link:</p>
                                   {fileObj.url && /^https?:\/\//i.test(String(fileObj.url)) ? (
                                     <a href={String(fileObj.url)} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline break-all mt-1 inline-block" style={{ color: '#9ACD32' }}>
                                       {fileObj.url}
@@ -3961,18 +3523,18 @@ export default function AdminDashboard() {
                                 </div>
                                 {fileObj.notes && (
                                   <div className="pt-1">
-                                    <p className="text-xs text-zinc-400 font-semibold uppercase tracking-wider">Notes:</p>
-                                    <p className="text-xs text-zinc-300 italic mt-1 bg-zinc-900/20 p-2.5 rounded border border-zinc-850/40">{fileObj.notes}</p>
+                                    <p className="text-xs text-zinc-400 font-semibold">Notes:</p>
+                                    <p className="text-xs text-zinc-300 italic mt-1 bg-[#0e0a18] p-2.5 rounded border border-white/10">{fileObj.notes}</p>
                                   </div>
                                 )}
                                 {files.length > 1 && (
-                                  <p className="text-[10px] text-zinc-500 pt-1">+{files.length - 1} more file(s) - open details to view all.</p>
+                                  <p className="text-xs text-zinc-400 pt-1">+{files.length - 1} more file(s) - open details to view all.</p>
                                 )}
                               </div>
 
-                              <div className="flex items-center justify-between gap-3">
+                              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <Link href={`/admin/submissions/${sub.submission_id}`}>
-                                  <Button variant="outline" size="sm" className="border-[#9ACD32]/40 text-[#9ACD32] hover:bg-[#9ACD32]/10 rounded-lg text-xs font-semibold">
+                                  <Button variant="outline" size="sm" className="border-[#9ACD32]/40 text-[#9ACD32] hover:bg-[#9ACD32]/10 rounded-[6px] text-xs font-semibold">
                                     Open details
                                     <ChevronRight className="w-3.5 h-3.5 ml-1" />
                                   </Button>
@@ -3986,26 +3548,26 @@ export default function AdminDashboard() {
                                   const score = parseInt((form.elements.namedItem('score') as HTMLInputElement).value)
                                   const feedback = (form.elements.namedItem('feedback') as HTMLTextAreaElement).value
                                   handleGradeSubmission(sub.submission_id, score, feedback)
-                                }} className="border-t border-zinc-850/60 pt-4 space-y-3">
+                                }} className="border-t border-white/10 pt-4 space-y-3">
                                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                                     <div className="sm:col-span-1">
-                                      <label className="text-[10px] uppercase font-bold text-zinc-500">Score (/100)</label>
+                                      <label className="text-xs font-bold text-zinc-400">Score (/100)</label>
                                       <input 
                                         type="number" 
                                         name="score"
                                         min={0}
                                         max={100}
                                         required
-                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80" 
+                                        className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80" 
                                       />
                                     </div>
                                     <div className="sm:col-span-3">
-                                      <label className="text-[10px] uppercase font-bold text-zinc-500">Instructor Feedback</label>
+                                      <label className="text-xs font-bold text-zinc-400">Instructor Feedback</label>
                                       <input 
                                         type="text" 
                                         name="feedback"
                                         placeholder="Add constructive comments..."
-                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80" 
+                                        className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80" 
                                       />
                                     </div>
                                   </div>
@@ -4014,13 +3576,13 @@ export default function AdminDashboard() {
                                   </Button>
                                 </form>
                               ) : (
-                                <div className="border-t border-zinc-850/60 pt-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs bg-green-950/5 p-3 rounded-lg border border-green-900/10">
+                                <div className="border-t border-white/10 pt-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs bg-green-950/5 p-3 rounded-[6px] border border-green-900/10">
                                   <div className="sm:col-span-1">
-                                    <p className="font-bold text-zinc-500 uppercase text-[10px]">Score Awarded</p>
+                                    <p className="font-bold text-zinc-400 text-xs">Score Awarded</p>
                                     <p className="text-lg font-bold text-primary mt-0.5" style={{ color: '#9ACD32' }}>{sub.score} / 100</p>
                                   </div>
                                   <div className="sm:col-span-3">
-                                    <p className="font-bold text-zinc-500 uppercase text-[10px]">Feedback Comments</p>
+                                    <p className="font-bold text-zinc-400 text-xs">Feedback Comments</p>
                                     <p className="text-zinc-300 mt-1 italic">"{sub.instructor_feedback || "None"}"</p>
                                   </div>
                                 </div>
@@ -4046,7 +3608,7 @@ export default function AdminDashboard() {
                     </div>
 
                     {messages.length === 0 ? (
-                      <div className="text-center py-12 border border-dashed border-zinc-850 rounded-xl text-zinc-400">
+                      <div className="text-center py-12 border border-dashed border-white/10 rounded-[6px] text-zinc-400">
                         No contact inquiries found in the database.
                       </div>
                     ) : (
@@ -4054,7 +3616,7 @@ export default function AdminDashboard() {
                         {messages.map((msg) => (
                           <div
                             key={msg.id}
-                            className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl space-y-3"
+                            className="bg-[#0e0a18] border border-white/10 p-5 rounded-[6px] space-y-3"
                           >
                             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                               <div>
@@ -4063,17 +3625,17 @@ export default function AdminDashboard() {
                                   {msg.email} {msg.company ? `• ${msg.company}` : ''}
                                 </p>
                               </div>
-                              <span className="text-xs text-zinc-500">
+                              <span className="text-xs text-zinc-400">
                                 {msg.created_at ? new Date(msg.created_at).toLocaleString() : ''}
                               </span>
                             </div>
-                            <div className="text-sm text-zinc-300 bg-zinc-950 p-4 rounded-lg border border-zinc-900/60 leading-relaxed whitespace-pre-line">
+                            <div className="text-sm text-zinc-300 bg-[#090612] p-4 rounded-[6px] border border-white/10 leading-relaxed whitespace-pre-line">
                               {msg.message}
                             </div>
-                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-850/60">
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
                               <a
                                 href={buildInquiryMailto(msg)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9ACD32] text-black font-semibold text-xs hover:bg-[#8bb82d] transition-all shadow-sm"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#9ACD32] text-black font-semibold text-xs hover:bg-[#8bb82d] transition-all shadow-sm"
                                 title="Open in your default email client"
                               >
                                 <Mail className="w-3.5 h-3.5" />
@@ -4084,7 +3646,7 @@ export default function AdminDashboard() {
                                 href={buildGmailWebUrl(msg)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 font-medium text-xs hover:bg-zinc-700 hover:text-white transition-all border border-zinc-700/60"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-zinc-800 text-zinc-200 font-medium text-xs hover:bg-zinc-700 hover:text-white transition-all border border-zinc-700/60"
                                 title="Compose response directly in Gmail Web"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -4094,7 +3656,7 @@ export default function AdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => handleCopyEmail(msg.id, msg.email)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800 text-zinc-300 font-medium text-xs hover:bg-zinc-800 hover:text-white transition-all"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#171223]/80 border border-white/10 text-zinc-300 font-medium text-xs hover:bg-zinc-800 hover:text-white transition-all"
                                 title="Copy client email address to clipboard"
                               >
                                 {copiedEmailId === msg.id ? (
@@ -4145,11 +3707,11 @@ export default function AdminDashboard() {
                         })
 
                         return (
-                          <div key={course.course_id || course.id} className="bg-zinc-900/30 border border-zinc-850 p-6 rounded-2xl space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-850 pb-3">
+                          <div key={course.course_id || course.id} className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] space-y-4">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
                               <h3 className="text-lg font-bold text-white">{course.title}</h3>
                               <div className="flex items-center gap-2.5">
-                                <span className="text-xs text-zinc-400 font-semibold bg-zinc-950/60 px-3 py-1 rounded-full border border-zinc-850">
+                                <span className="text-xs text-zinc-400 font-semibold bg-[#090612]/60 px-3 py-1 rounded-full border border-white/10">
                                   {courseEnrollments.length} Active Students
                                 </span>
                                 {courseLessons.length > 0 && (
@@ -4175,7 +3737,7 @@ export default function AdminDashboard() {
                                       a.click()
                                       URL.revokeObjectURL(url)
                                     }}
-                                    className="text-[11px] text-[#9ACD32] hover:text-black hover:bg-[#9ACD32] border border-[#9ACD32]/40 px-2.5 py-1 rounded-lg transition-colors font-semibold"
+                                    className="text-xs text-[#9ACD32] hover:text-black hover:bg-[#9ACD32] border border-[#9ACD32]/40 px-2.5 py-1 rounded-[6px] transition-colors font-semibold"
                                   >
                                     Export CSV
                                   </button>
@@ -4184,10 +3746,10 @@ export default function AdminDashboard() {
                             </div>
 
                             {courseLessons.length === 0 ? (
-                              <p className="text-xs text-zinc-500 italic">No lessons registered in this course curriculum.</p>
+                              <p className="text-xs text-zinc-400 italic">No lessons registered in this course curriculum.</p>
                             ) : (
                               <div className="space-y-6">
-                                <div className="h-44 bg-zinc-950/20 border border-zinc-900 p-4 rounded-xl">
+                                <div className="h-44 bg-[#090612]/20 border border-white/10 p-4 rounded-[6px]">
                                   <ResponsiveContainer width="100%" height="100%">
                                     <AreaChart data={chartData}>
                                       <defs>
@@ -4208,7 +3770,7 @@ export default function AdminDashboard() {
                                         labelStyle={{ color: '#71717a', fontSize: '10px' }}
                                         itemStyle={{ fontSize: '11px' }}
                                       />
-                                      <Legend formatter={(value) => <span className="text-zinc-400 text-[10px] font-semibold">{value}</span>} />
+                                      <Legend formatter={(value) => <span className="text-zinc-400 text-xs font-semibold">{value}</span>} />
                                       <Area type="monotone" dataKey="Started" stroke="#9ACD32" strokeWidth={1.5} fillOpacity={1} fill={`url(#colorStarted-${course.course_id || course.id})`} />
                                       <Area type="monotone" dataKey="Completed" stroke="#8A2BE2" strokeWidth={1.5} fillOpacity={1} fill={`url(#colorCompleted-${course.course_id || course.id})`} />
                                     </AreaChart>
@@ -4218,7 +3780,7 @@ export default function AdminDashboard() {
                                 <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs border-collapse">
                                   <thead>
-                                    <tr className="border-b border-zinc-850 text-zinc-500 uppercase tracking-wider font-bold">
+                                    <tr className="border-b border-white/10 text-zinc-400 font-bold">
                                       <th className="pb-3 w-[40%]">Lesson Module</th>
                                       <th className="pb-3 text-center">Started</th>
                                       <th className="pb-3 text-center">Completed</th>
@@ -4226,7 +3788,7 @@ export default function AdminDashboard() {
                                       <th className="pb-3 text-right">Avg Watch Time</th>
                                     </tr>
                                   </thead>
-                                  <tbody className="divide-y divide-zinc-900/40 text-zinc-300">
+                                  <tbody className="divide-y divide-white/10 text-zinc-300">
                                     {courseLessons.map((l, index) => {
                                       const targetLessonId = l.lesson_id || l.id
                                       const progressForLesson = progressLogs.filter(p => p.lesson_id === targetLessonId)
@@ -4242,7 +3804,7 @@ export default function AdminDashboard() {
                                       const avgMins = (avgSeconds / 60).toFixed(1)
 
                                       return (
-                                        <tr key={l.lesson_id} className="hover:bg-zinc-900/20">
+                                        <tr key={l.lesson_id} className="hover:bg-[#171223]/20">
                                           <td className="py-3 font-semibold text-white">
                                             {index + 1}. {l.title}
                                           </td>
@@ -4250,16 +3812,16 @@ export default function AdminDashboard() {
                                           <td className="py-3 text-center font-semibold text-zinc-400">{completedCount}</td>
                                           <td className="py-3">
                                             <div className="flex items-center gap-2 max-w-[120px] mx-auto">
-                                              <div className="flex-grow bg-zinc-900 h-1.5 rounded-full overflow-hidden">
+                                              <div className="flex-grow bg-[#171223] h-1.5 rounded-full overflow-hidden">
                                                 <div 
                                                   className="h-full bg-primary" 
                                                   style={{ width: `${completionRate}%`, backgroundColor: '#9ACD32' }}
                                                 />
                                               </div>
-                                              <span className="font-bold text-[10px] text-zinc-400 w-8 text-right">{completionRate}%</span>
+                                              <span className="font-bold text-xs text-zinc-400 w-8 text-right">{completionRate}%</span>
                                             </div>
                                           </td>
-                                          <td className="py-3 text-right text-zinc-400 font-mono">
+                                          <td className="py-3 text-right text-zinc-400">
                                             {avgSeconds > 0 ? `${avgMins} mins` : '-'}
                                           </td>
                                         </tr>
@@ -4307,10 +3869,10 @@ export default function AdminDashboard() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       {plans.map((plan) => (
-                        <div key={plan.plan_id} className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-2xl flex flex-col justify-between space-y-4 hover:border-zinc-800 transition-colors">
+                        <div key={plan.plan_id} className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] flex flex-col justify-between space-y-4 hover:border-white/10 transition-colors">
                           <div className="space-y-3">
                             <div className="flex justify-between items-start">
-                              <h3 className="text-lg font-bold text-white uppercase tracking-wider">{plan.name}</h3>
+                              <h3 className="text-lg font-bold text-white capitalize">{plan.name}</h3>
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-[#9ACD32]/10 border border-[#9ACD32]/35 text-[#9ACD32] whitespace-nowrap">
                                   Tier {plan.plan_id}
@@ -4326,14 +3888,14 @@ export default function AdminDashboard() {
                               </div>
                             </div>
                             <div className="flex items-baseline gap-1 text-white">
-                              <span className="text-3xl font-extrabold tracking-tight">
+                              <span className="text-3xl font-bold tracking-tight">
                                 ${plan.price_usd % 1 === 0 ? plan.price_usd : parseFloat(plan.price_usd.toString()).toFixed(2)}
                               </span>
-                              <span className="text-xs font-normal text-zinc-500">
+                              <span className="text-xs font-normal text-zinc-400">
                                 / {plan.billing_interval === 'monthly' ? 'month' : plan.billing_interval === 'yearly' ? 'year' : 'one-time'}
                               </span>
                             </div>
-                            <p className="text-xs text-zinc-400 leading-relaxed bg-zinc-950 p-3 rounded-lg border border-zinc-900">
+                            <p className="text-xs text-zinc-400 leading-relaxed bg-[#090612] p-3 rounded-[6px] border border-white/10">
                               {plan.plan_code === "FREE" 
                                 ? "Explore starter workflows." 
                                 : plan.plan_code === "STUDENT_PRO" 
@@ -4365,56 +3927,56 @@ export default function AdminDashboard() {
                     {/* Create Plan Modal */}
                     {showPlanModal && (
                       <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                        <form onSubmit={handleCreatePlan} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-md w-full space-y-5 animate-in fade-in zoom-in-95 duration-150 text-zinc-300">
+                        <form onSubmit={handleCreatePlan} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-md w-full space-y-5 animate-in fade-in zoom-in-95 duration-150 text-zinc-300">
                           <div>
                             <h3 className="text-xl font-bold text-white">Create New Pricing Plan</h3>
-                            <p className="text-xs text-zinc-500 mt-1">Add a new access tier level for student checkouts.</p>
+                            <p className="text-xs text-zinc-400 mt-1">Add a new access tier level for student checkouts.</p>
                           </div>
 
                           <div className="space-y-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Plan Name</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Plan Name</label>
                               <input 
                                 type="text" 
                                 required
                                 value={planForm.name} 
                                 onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} 
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 placeholder="e.g. Masterclass VIP"
                               />
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Plan Code</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Plan Code</label>
                                 <input 
                                   type="text" 
                                   required
                                   value={planForm.code} 
                                   onChange={(e) => setPlanForm({ ...planForm, code: e.target.value })} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                   placeholder="e.g. VIP_PRO"
                                 />
                               </div>
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Price (USD)</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Price (USD)</label>
                                 <input 
                                   type="number" 
                                   step="0.01"
                                   required
                                   value={planForm.price} 
                                   onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 />
                               </div>
                             </div>
 
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Billing Interval</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Billing Interval</label>
                               <select
                                 value={planForm.interval}
                                 onChange={(e) => setPlanForm({ ...planForm, interval: e.target.value })}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                               >
                                 <option value="monthly">Monthly</option>
                                 <option value="yearly">Yearly</option>
@@ -4447,52 +4009,52 @@ export default function AdminDashboard() {
                     {/* Edit Plan Price Modal */}
                     {selectedPlan && (
                       <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                        <form onSubmit={handleSavePlan} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-md w-full space-y-5 animate-in fade-in zoom-in-95 duration-150">
+                        <form onSubmit={handleSavePlan} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-md w-full space-y-5 animate-in fade-in zoom-in-95 duration-150">
                           <div>
                             <h3 className="text-xl font-bold text-white">Modify Plan: {selectedPlan.name}</h3>
-                            <p className="text-xs text-zinc-500 mt-1">Changes are pushed instantly to all client checkout flows.</p>
+                            <p className="text-xs text-zinc-400 mt-1">Changes are pushed instantly to all client checkout flows.</p>
                             <div className="space-y-4 mt-4 text-zinc-300">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Plan Name</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Plan Name</label>
                               <input 
                                 type="text" 
                                 required
                                 value={editPlanName} 
                                 onChange={(e) => setEditPlanName(e.target.value)} 
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                               />
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Plan Code</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Plan Code</label>
                                 <input 
                                   type="text" 
                                   required
                                   value={editPlanCode} 
                                   onChange={(e) => setEditPlanCode(e.target.value)} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 />
                               </div>
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Price (USD)</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Price (USD)</label>
                                 <input 
                                   type="number" 
                                   step="0.01"
                                   required
                                   value={editPlanPrice} 
                                   onChange={(e) => setEditPlanPrice(e.target.value)} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 />
                               </div>
                             </div>
 
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Billing Interval</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Billing Interval</label>
                               <select
                                 value={editPlanInterval}
                                 onChange={(e) => setEditPlanInterval(e.target.value)}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                               >
                                 <option value="monthly">Monthly</option>
                                 <option value="yearly">Yearly</option>
@@ -4556,20 +4118,20 @@ export default function AdminDashboard() {
                     </div>
 
                     {promos.length === 0 ? (
-                      <div className="text-center py-12 border border-dashed border-zinc-850 rounded-xl text-zinc-400">
+                      <div className="text-center py-12 border border-dashed border-white/10 rounded-[6px] text-zinc-400">
                         No discount promo codes found. Click "Create Promo" to publish one!
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {promos.map((promo) => (
-                          <div key={promo.code} className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-2xl flex flex-col justify-between space-y-4 hover:border-zinc-800 transition-colors">
+                          <div key={promo.code} className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] flex flex-col justify-between space-y-4 hover:border-white/10 transition-colors">
                             <div className="space-y-3">
                               <div className="flex justify-between items-start">
                                 <div>
-                                  <span className="text-sm font-mono font-bold text-white bg-zinc-950 px-3 py-1 rounded-lg border border-zinc-850">
+                                  <span className="text-sm font-bold text-white bg-[#090612] px-3 py-1 rounded-[6px] border border-white/10">
                                     {promo.code}
                                   </span>
-                                  <h4 className="text-xs text-zinc-500 mt-2">
+                                  <h4 className="text-xs text-zinc-400 mt-2">
                                     Created {new Date(promo.created_at).toLocaleDateString()}
                                   </h4>
                                 </div>
@@ -4583,22 +4145,22 @@ export default function AdminDashboard() {
                               </div>
 
                               <div className="pt-2 grid grid-cols-2 gap-4">
-                                <div className="bg-zinc-950/50 p-3 rounded-lg border border-zinc-900">
-                                  <p className="text-[10px] uppercase font-bold text-zinc-500">Discount</p>
-                                  <p className="text-lg font-extrabold text-white mt-0.5">
+                                <div className="bg-[#090612]/50 p-3 rounded-[6px] border border-white/10">
+                                  <p className="text-xs font-bold text-zinc-400">Discount</p>
+                                  <p className="text-lg font-bold text-white mt-0.5">
                                     {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `$${promo.discount_value}`} OFF
                                   </p>
                                 </div>
-                                <div className="bg-zinc-950/50 p-3 rounded-lg border border-zinc-900">
-                                  <p className="text-[10px] uppercase font-bold text-zinc-500">Redemptions</p>
-                                  <p className="text-lg font-extrabold text-white mt-0.5">
+                                <div className="bg-[#090612]/50 p-3 rounded-[6px] border border-white/10">
+                                  <p className="text-xs font-bold text-zinc-400">Redemptions</p>
+                                  <p className="text-lg font-bold text-white mt-0.5">
                                     {promo.redemptions_count} / {promo.max_redemptions || "∞"}
                                   </p>
                                 </div>
                               </div>
 
                               {promo.expires_at && (
-                                <p className="text-xs text-zinc-500 font-mono">
+                                <p className="text-xs text-zinc-400">
                                   Expires: {new Date(promo.expires_at).toLocaleString()}
                                 </p>
                               )}
@@ -4618,68 +4180,68 @@ export default function AdminDashboard() {
                     {/* Create Promo Modal */}
                     {showPromoModal && (
                       <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                        <form onSubmit={handleCreatePromo} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-md w-full space-y-5 animate-in fade-in zoom-in-95 duration-150 text-zinc-300">
+                        <form onSubmit={handleCreatePromo} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-md w-full space-y-5 animate-in fade-in zoom-in-95 duration-150 text-zinc-300">
                           <div>
                             <h3 className="text-xl font-bold text-white">Create New Promo Code</h3>
-                            <p className="text-xs text-zinc-500 mt-1">Publish discount vouchers for checkouts.</p>
+                            <p className="text-xs text-zinc-400 mt-1">Publish discount vouchers for checkouts.</p>
                           </div>
 
                           <div className="space-y-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Promo Code Word</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Promo Code Word</label>
                               <input 
                                 type="text" 
                                 required
                                 value={promoForm.code} 
                                 onChange={(e) => setPromoForm({ ...promoForm, code: e.target.value })} 
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono uppercase"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 uppercase"
                                 placeholder="e.g. ARCH50"
                               />
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Discount Type</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Discount Type</label>
                                 <select
                                   value={promoForm.type}
                                   onChange={(e) => setPromoForm({ ...promoForm, type: e.target.value })}
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 >
                                   <option value="percentage">Percentage (%)</option>
                                   <option value="fixed">Fixed Amount ($)</option>
                                 </select>
                               </div>
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Discount Value</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Discount Value</label>
                                 <input 
                                   type="number" 
                                   step="0.01"
                                   required
                                   value={promoForm.value} 
                                   onChange={(e) => setPromoForm({ ...promoForm, value: e.target.value })} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 />
                               </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Max Redemptions (Optional)</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Max Redemptions (Optional)</label>
                                 <input 
                                   type="number" 
                                   value={promoForm.max} 
                                   onChange={(e) => setPromoForm({ ...promoForm, max: e.target.value })} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                   placeholder="e.g. 100 (∞ if blank)"
                                 />
                               </div>
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Expiry Date (Optional)</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Expiry Date (Optional)</label>
                                 <input 
                                   type="datetime-local" 
                                   value={promoForm.expiry} 
                                   onChange={(e) => setPromoForm({ ...promoForm, expiry: e.target.value })} 
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 />
                               </div>
                             </div>
@@ -4732,20 +4294,20 @@ export default function AdminDashboard() {
                     </div>
 
                     {testimonials.length === 0 ? (
-                      <div className="text-center py-12 border border-dashed border-zinc-850 rounded-xl text-zinc-400">
+                      <div className="text-center py-12 border border-dashed border-white/10 rounded-[6px] text-zinc-400">
                         No testimonials yet. Click &quot;Add Testimonial&quot; to publish one!
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {testimonials.map((t) => (
-                          <div key={t.id} className="bg-zinc-900/40 border border-zinc-850 p-6 rounded-2xl flex flex-col justify-between space-y-4 hover:border-zinc-800 transition-colors">
+                          <div key={t.id} className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] flex flex-col justify-between space-y-4 hover:border-white/10 transition-colors">
                             <div className="space-y-3">
                               <div className="flex justify-between items-start gap-3">
                                 <div>
                                   <h4 className="text-sm font-bold text-white">{t.name}</h4>
-                                  <p className="text-xs text-zinc-500">{t.role} @ {t.organization}</p>
+                                  <p className="text-xs text-zinc-400">{t.role} @ {t.organization}</p>
                                 </div>
-                                <span className="text-xs text-zinc-500 font-mono whitespace-nowrap">
+                                <span className="text-xs text-zinc-400 whitespace-nowrap">
                                   {t.created_at ? new Date(t.created_at).toLocaleDateString() : ""}
                                 </span>
                               </div>
@@ -4767,7 +4329,7 @@ export default function AdminDashboard() {
                                   setEditingTestimonialId(t.id)
                                   setShowTestimonialModal(true)
                                 }}
-                                className="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex-1 border border-zinc-700 flex items-center justify-center gap-1.5"
+                                className="bg-white/[0.06] hover:bg-white/10 text-white font-semibold flex-1 border border-white/15 flex items-center justify-center gap-1.5"
                               >
                                 <Edit3 className="w-4 h-4" /> Edit
                               </Button>
@@ -4786,65 +4348,65 @@ export default function AdminDashboard() {
                     {/* Create/Edit Testimonial Modal */}
                     {showTestimonialModal && (
                       <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                        <form onSubmit={handleSaveTestimonial} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-300">
+                        <form onSubmit={handleSaveTestimonial} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-md w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-300">
                           <div>
                             <h3 className="text-xl font-bold text-white">{editingTestimonialId ? "Edit Testimonial" : "New Testimonial"}</h3>
-                            <p className="text-xs text-zinc-500 mt-1">Shown in the homepage carousel once published.</p>
+                            <p className="text-xs text-zinc-400 mt-1">Shown in the homepage carousel once published.</p>
                           </div>
 
                           <div className="space-y-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Client Name</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Client Name</label>
                               <input
                                 type="text"
                                 required
                                 maxLength={100}
                                 value={testimonialForm.name}
                                 onChange={(e) => setTestimonialForm({ ...testimonialForm, name: e.target.value })}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                 placeholder="e.g. Srey Pich"
                               />
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Role</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Role</label>
                                 <input
                                   type="text"
                                   required
                                   maxLength={100}
                                   value={testimonialForm.role}
                                   onChange={(e) => setTestimonialForm({ ...testimonialForm, role: e.target.value })}
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                   placeholder="Creative Director"
                                 />
                               </div>
                               <div>
-                                <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Organization</label>
+                                <label className="block text-sm font-medium text-zinc-300 mb-1.5">Organization</label>
                                 <input
                                   type="text"
                                   required
                                   maxLength={120}
                                   value={testimonialForm.organization}
                                   onChange={(e) => setTestimonialForm({ ...testimonialForm, organization: e.target.value })}
-                                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                  className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                                   placeholder="Luxe Properties"
                                 />
                               </div>
                             </div>
 
                             <div>
-                              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Quote (max 600 characters)</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1.5">Quote (max 600 characters)</label>
                               <textarea
                                 required
                                 rows={5}
                                 maxLength={600}
                                 value={testimonialForm.text}
                                 onChange={(e) => setTestimonialForm({ ...testimonialForm, text: e.target.value })}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
                                 placeholder="What they said about working with you..."
                               />
-                              <p className="text-[10px] text-zinc-500 mt-1">{testimonialForm.text.length}/600 characters</p>
+                              <p className="text-xs text-zinc-400 mt-1">{testimonialForm.text.length}/600 characters</p>
                             </div>
                           </div>
 
@@ -5044,7 +4606,7 @@ export default function AdminDashboard() {
                             disabled={isReconcilingKhqr}
                             size="sm"
                             variant="outline"
-                            className="border-zinc-700 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold rounded-xl"
+                            className="border-white/15 bg-[#171223]/70 hover:bg-zinc-800 text-zinc-200 text-xs font-semibold rounded-[6px]"
                           >
                             {isReconcilingKhqr ? (
                               <>
@@ -5060,11 +4622,11 @@ export default function AdminDashboard() {
                           </Button>
 
                           {/* Subtab Switches */}
-                          <div className="flex bg-zinc-900/60 p-1 border border-zinc-800 rounded-xl">
+                          <div className="flex bg-[#171223]/60 p-1 border border-white/10 rounded-[6px]">
                             <button
                               type="button"
                               onClick={() => setPaymentSubTab("ledger")}
-                              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                              className={`px-4 py-1.5 rounded-[6px] text-xs font-semibold transition-all ${
                                 paymentSubTab === "ledger"
                                   ? "bg-[#9ACD32] text-black shadow"
                                   : "text-zinc-400 hover:text-white"
@@ -5075,7 +4637,7 @@ export default function AdminDashboard() {
                             <button
                               type="button"
                               onClick={() => setPaymentSubTab("analytics")}
-                              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                              className={`px-4 py-1.5 rounded-[6px] text-xs font-semibold transition-all ${
                                 paymentSubTab === "analytics"
                                   ? "bg-[#9ACD32] text-black shadow"
                                   : "text-zinc-400 hover:text-white"
@@ -5091,7 +4653,7 @@ export default function AdminDashboard() {
                         (bakongTokenHealth.status === 'expired' ||
                           bakongTokenHealth.status === 'expiring_soon' ||
                           bakongTokenHealth.status === 'missing') && (
-                          <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          <div className={`p-4 rounded-[6px] border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                             bakongTokenHealth.status === 'expired' || bakongTokenHealth.status === 'missing'
                               ? 'bg-red-950/25 border-red-900/50 text-red-300'
                               : 'bg-amber-950/25 border-amber-900/50 text-amber-300'
@@ -5118,20 +4680,20 @@ export default function AdminDashboard() {
 
                       {/* Stat Cards */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                        <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
-                          <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Total Audited Revenue</p>
+                        <div className="bg-[#0e0a18] border border-white/10 p-5 rounded-[6px]">
+                          <p className="text-xs text-zinc-400 font-semibold">Total Audited Revenue</p>
                           <p className="text-3xl font-bold text-white mt-2" style={{ color: '#9ACD32' }}>
                             ${totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </p>
                         </div>
                         
-                        <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
-                          <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Successful Receipts</p>
+                        <div className="bg-[#0e0a18] border border-white/10 p-5 rounded-[6px]">
+                          <p className="text-xs text-zinc-400 font-semibold">Successful Receipts</p>
                           <p className="text-3xl font-bold text-white mt-2">{completedPayments.length}</p>
                         </div>
                         
-                        <div className="bg-zinc-900/40 border border-zinc-850 p-5 rounded-xl">
-                          <p className="text-xs text-zinc-400 uppercase tracking-wider font-semibold">Pending Approvals</p>
+                        <div className="bg-[#0e0a18] border border-white/10 p-5 rounded-[6px]">
+                          <p className="text-xs text-zinc-400 font-semibold">Pending Approvals</p>
                           <p className="text-3xl font-bold text-amber-400 mt-2">{pendingPaymentsCount}</p>
                         </div>
                       </div>
@@ -5140,7 +4702,7 @@ export default function AdminDashboard() {
                       {paymentSubTab === "ledger" && (
                         <div className="space-y-6">
                           {awaitingKhqrSessions.length > 0 && (
-                            <div className="bg-zinc-900/25 border border-zinc-850 p-5 rounded-2xl space-y-3">
+                            <div className="bg-[#171223]/25 border border-white/10 p-5 rounded-[6px] space-y-3">
                               <div className="flex items-center justify-between gap-2">
                                 <div>
                                   <h3 className="text-sm font-bold text-white">
@@ -5151,10 +4713,10 @@ export default function AdminDashboard() {
                                   </p>
                                 </div>
                               </div>
-                              <div className="overflow-x-auto border border-zinc-850 rounded-xl">
+                              <div className="overflow-x-auto border border-white/10 rounded-[6px]">
                                 <table className="w-full text-left border-collapse text-xs">
                                   <thead>
-                                    <tr className="bg-zinc-900/60 border-b border-zinc-850 text-zinc-400 font-semibold uppercase">
+                                    <tr className="bg-[#171223]/60 border-b border-white/10 text-zinc-400 font-semibold">
                                       <th className="p-3">Student</th>
                                       <th className="p-3">Item</th>
                                       <th className="p-3">Bill #</th>
@@ -5163,15 +4725,15 @@ export default function AdminDashboard() {
                                       <th className="p-3 text-right">Action</th>
                                     </tr>
                                   </thead>
-                                  <tbody className="divide-y divide-zinc-900">
+                                  <tbody className="divide-y divide-white/10">
                                     {awaitingKhqrSessions.map((s: any) => (
                                       <tr key={s.session_id} className="text-zinc-300">
                                         <td className="p-3">
                                           <p className="font-semibold text-white">{s.profiles?.full_name || 'Student'}</p>
-                                          <p className="text-[10px] text-zinc-500">{s.profiles?.email || ''}</p>
+                                          <p className="text-xs text-zinc-400">{s.profiles?.email || ''}</p>
                                         </td>
                                         <td className="p-3">{s.courses?.title || s.subscription_plans?.name || 'Course / Plan'}</td>
-                                        <td className="p-3 font-mono text-[11px] text-zinc-400">{s.bill_number}</td>
+                                        <td className="p-3 text-xs text-zinc-400">{s.bill_number}</td>
                                         <td className="p-3 font-semibold text-white">${Number(s.amount).toFixed(2)}</td>
                                         <td className="p-3 text-zinc-400">
                                           {s.expires_at ? new Date(s.expires_at).toLocaleString() : 'N/A'}
@@ -5183,7 +4745,7 @@ export default function AdminDashboard() {
                                             variant="outline"
                                             disabled={verifyingBillNumber === s.bill_number}
                                             onClick={() => handleVerifyBakongBill(s.bill_number)}
-                                            className="border-zinc-700 text-xs hover:bg-zinc-800 text-zinc-200"
+                                            className="border-white/15 text-xs hover:bg-zinc-800 text-zinc-200"
                                           >
                                             {verifyingBillNumber === s.bill_number ? (
                                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -5202,8 +4764,8 @@ export default function AdminDashboard() {
 
                           {/* Revenue Chart Section */}
                           {revenueChartData.length > 0 && (
-                            <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-2xl space-y-4">
-                              <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-wider">Revenue Distribution by Item</h3>
+                            <div className="bg-[#0e0a18] border border-white/10 p-6 rounded-[6px] space-y-4">
+                              <h3 className="text-sm font-bold text-zinc-400">Revenue Distribution by Item</h3>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
                                 <div className="h-64 flex justify-center items-center">
                                   <ResponsiveContainer width="100%" height="100%">
@@ -5230,7 +4792,7 @@ export default function AdminDashboard() {
                                   </ResponsiveContainer>
                                 </div>
                                 <div className="space-y-3">
-                                  <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Share breakdown</h4>
+                                  <h4 className="text-xs font-bold text-zinc-400">Share breakdown</h4>
                                   <div className="space-y-2 max-h-52 overflow-y-auto pr-2 custom-scrollbar">
                                     {revenueChartData.map((item, idx) => {
                                       const pct = (item.value / totalRevenue) * 100
@@ -5253,9 +4815,9 @@ export default function AdminDashboard() {
                           )}
 
                           {/* Filters and Search */}
-                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-zinc-900/10 p-4 border border-zinc-850 rounded-xl">
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-[#0e0a18] p-4 border border-white/10 rounded-[6px]">
                             <div className="sm:col-span-2">
-                              <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Search student, email, or bill #</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1">Search student, email, or bill #</label>
                               <input 
                                 type="text"
                                 value={paymentSearch}
@@ -5264,18 +4826,18 @@ export default function AdminDashboard() {
                                   setPaymentPage(1)
                                 }}
                                 placeholder="Search by student name, email, or BILL-xxxx..."
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Filter by Course</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1">Filter by Course</label>
                               <select
                                 value={paymentCourseFilter}
                                 onChange={(e) => {
                                   setPaymentCourseFilter(e.target.value)
                                   setPaymentPage(1)
                                 }}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 font-sans"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700 font-sans"
                               >
                                 <option value="all">All Courses</option>
                                 {courses.map((c: any) => (
@@ -5286,14 +4848,14 @@ export default function AdminDashboard() {
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Payment Status</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1">Payment Status</label>
                               <select
                                 value={paymentStatusFilter}
                                 onChange={(e: any) => {
                                   setPaymentStatusFilter(e.target.value)
                                   setPaymentPage(1)
                                 }}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
                               >
                                 <option value="all">All Transactions</option>
                                 <option value="completed">Completed</option>
@@ -5305,10 +4867,10 @@ export default function AdminDashboard() {
                           </div>
 
                           {/* Ledgers table */}
-                          <div className="overflow-x-auto border border-zinc-850 rounded-xl">
+                          <div className="overflow-x-auto border border-white/10 rounded-[6px]">
                             <table className="w-full text-left border-collapse text-sm">
                               <thead>
-                                <tr className="bg-zinc-900/60 border-b border-zinc-850 text-zinc-400 font-semibold uppercase text-xs">
+                                <tr className="bg-[#171223]/60 border-b border-white/10 text-zinc-400 font-semibold text-xs">
                                   <th className="p-4">Student</th>
                                   <th className="p-4">Item Paid For</th>
                                   <th className="p-4">Bill Number</th>
@@ -5319,10 +4881,10 @@ export default function AdminDashboard() {
                                   <th className="p-4 text-right">Actions</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-zinc-900">
+                              <tbody className="divide-y divide-white/10">
                                 {paginatedPayments.length === 0 ? (
                                   <tr>
-                                    <td colSpan={8} className="p-8 text-center text-zinc-500">
+                                    <td colSpan={8} className="p-8 text-center text-zinc-400">
                                       No transaction matching filters found.
                                     </td>
                                   </tr>
@@ -5334,7 +4896,7 @@ export default function AdminDashboard() {
                                     const itemName = p.courses?.title || p.subscription_plans?.name || "LMS Catalog Access"
                                     const courseId = p.course_id
                                     return (
-                                      <tr key={p.transaction_id} className="hover:bg-zinc-900/10 text-zinc-300">
+                                      <tr key={p.transaction_id} className="hover:bg-[#171223]/10 text-zinc-300">
                                         <td className="p-4">
                                           <div className="flex items-center gap-2.5">
                                             {studentAvatar ? (
@@ -5346,7 +4908,7 @@ export default function AdminDashboard() {
                                             )}
                                             <div className="truncate max-w-[150px]">
                                               <p className="font-semibold text-white truncate">{studentName}</p>
-                                              <p className="text-[10px] text-zinc-500 truncate">{studentEmail}</p>
+                                              <p className="text-xs text-zinc-400 truncate">{studentEmail}</p>
                                             </div>
                                           </div>
                                         </td>
@@ -5364,7 +4926,7 @@ export default function AdminDashboard() {
                                             <span title={itemName}>{itemName}</span>
                                           )}
                                         </td>
-                                        <td className="p-4 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                                        <td className="p-4 text-xs text-zinc-400 whitespace-nowrap">
                                           {p.bill_number}
                                         </td>
                                         <td className="p-4 font-semibold text-white whitespace-nowrap">
@@ -5373,16 +4935,16 @@ export default function AdminDashboard() {
                                         <td className="p-4 text-xs text-zinc-400 capitalize">
                                           {p.payment_method?.replace(/_/g, ' ') || 'N/A'}
                                         </td>
-                                        <td className="p-4 text-xs text-zinc-500 whitespace-nowrap">
+                                        <td className="p-4 text-xs text-zinc-400 whitespace-nowrap">
                                           {p.created_at ? new Date(p.created_at).toLocaleDateString() : 'N/A'}
                                         </td>
                                         <td className="p-4">
-                                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
                                             p.payment_status === 'completed'
                                               ? 'bg-green-950/20 text-green-400 border-green-900/30'
                                               : p.payment_status === 'pending'
                                                 ? 'bg-amber-950/20 text-amber-400 border-amber-900/30 animate-pulse'
-                                                : 'bg-zinc-850 text-zinc-400 border-zinc-800'
+                                                : 'bg-[#171223] text-zinc-400 border-white/10'
                                           }`}>
                                             {p.payment_status}
                                           </span>
@@ -5397,7 +4959,7 @@ export default function AdminDashboard() {
                                                   disabled={verifyingBillNumber === p.bill_number}
                                                   size="sm"
                                                   variant="outline"
-                                                  className="border-zinc-700 text-zinc-200 hover:bg-zinc-800 text-[11px] font-semibold py-1 px-2.5 rounded-lg"
+                                                  className="border-white/15 text-zinc-200 hover:bg-zinc-800 text-xs font-semibold py-1 px-2.5 rounded-[6px]"
                                                 >
                                                   {verifyingBillNumber === p.bill_number ? (
                                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -5410,7 +4972,7 @@ export default function AdminDashboard() {
                                                 onClick={() => handleManualCompletePayment(p.transaction_id, studentName, p.amount)}
                                                 disabled={isApprovingTx === p.transaction_id}
                                                 size="sm"
-                                                className="bg-primary hover:bg-primary/90 text-black text-[11px] font-bold py-1 px-2.5 rounded-lg transition-all"
+                                                className="bg-primary hover:bg-primary/90 text-black text-xs font-bold py-1 px-2.5 rounded-[6px] transition-all"
                                                 style={{ backgroundColor: '#9ACD32', color: '#000' }}
                                               >
                                                 {isApprovingTx === p.transaction_id ? (
@@ -5421,7 +4983,7 @@ export default function AdminDashboard() {
                                               </Button>
                                             </div>
                                           ) : (
-                                            <span className="text-[11px] text-zinc-500 font-medium italic">Settled</span>
+                                            <span className="text-xs text-zinc-400 font-medium italic">Settled</span>
                                           )}
                                         </td>
                                       </tr>
@@ -5435,7 +4997,7 @@ export default function AdminDashboard() {
                           {/* Pagination Controls */}
                           {totalPaymentPages > 1 && (
                             <div className="flex items-center justify-between pt-2">
-                              <p className="text-xs text-zinc-500">
+                              <p className="text-xs text-zinc-400">
                                 Showing page {paymentPage} of {totalPaymentPages} ({filteredPayments.length} results)
                               </p>
                               <div className="flex gap-2">
@@ -5444,7 +5006,7 @@ export default function AdminDashboard() {
                                   onClick={() => setPaymentPage(p => p - 1)}
                                   size="sm"
                                   variant="outline"
-                                  className="border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                                  className="border-white/10 text-xs hover:bg-[#171223] text-zinc-300"
                                 >
                                   <ChevronLeft className="w-4 h-4" /> Previous
                                 </Button>
@@ -5453,7 +5015,7 @@ export default function AdminDashboard() {
                                   onClick={() => setPaymentPage(p => p + 1)}
                                   size="sm"
                                   variant="outline"
-                                  className="border-zinc-800 text-xs hover:bg-zinc-900 text-zinc-300"
+                                  className="border-white/10 text-xs hover:bg-[#171223] text-zinc-300"
                                 >
                                   Next <ChevronRight className="w-4 h-4" />
                                 </Button>
@@ -5467,23 +5029,23 @@ export default function AdminDashboard() {
                       {paymentSubTab === "analytics" && (
                         <div className="space-y-6">
                           {/* Sorter and Search */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-zinc-900/10 p-4 border border-zinc-850 rounded-xl">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#0e0a18] p-4 border border-white/10 rounded-[6px]">
                             <div className="sm:col-span-2">
-                              <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Search Course Title or Software</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1">Search Course Title or Software</label>
                               <input 
                                 type="text"
                                 value={paymentAnalyticsSearch}
                                 onChange={(e) => setPaymentAnalyticsSearch(e.target.value)}
                                 placeholder="Search by course title, SketchUp, Photoshop..."
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Sort Leaderboard By</label>
+                              <label className="block text-sm font-medium text-zinc-300 mb-1">Sort Leaderboard By</label>
                               <select
                                 value={paymentAnalyticsSort}
                                 onChange={(e: any) => setPaymentAnalyticsSort(e.target.value)}
-                                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
+                                className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2 text-sm text-white focus:outline-none focus:border-zinc-700"
                               >
                                 <option value="students">Popularity (Students Enrolled)</option>
                                 <option value="revenue">Financial Revenue Generated</option>
@@ -5492,10 +5054,10 @@ export default function AdminDashboard() {
                           </div>
 
                           {/* Leaderboard Table */}
-                          <div className="overflow-x-auto border border-zinc-850 rounded-xl font-sans">
+                          <div className="overflow-x-auto border border-white/10 rounded-[6px] font-sans">
                             <table className="w-full text-left border-collapse text-sm">
                               <thead>
-                                <tr className="bg-zinc-900/60 border-b border-zinc-850 text-zinc-400 font-semibold uppercase text-xs">
+                                <tr className="bg-[#171223]/60 border-b border-white/10 text-zinc-400 font-semibold text-xs">
                                   <th className="p-4">Course</th>
                                   <th className="p-4">Difficulty</th>
                                   <th className="p-4">Software Used</th>
@@ -5506,10 +5068,10 @@ export default function AdminDashboard() {
                                   <th className="p-4 text-right">Actions</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-zinc-900">
+                              <tbody className="divide-y divide-white/10">
                                 {sortedAnalytics.length === 0 ? (
                                   <tr>
-                                    <td colSpan={8} className="p-8 text-center text-zinc-500">
+                                    <td colSpan={8} className="p-8 text-center text-zinc-400">
                                       No courses matched search query.
                                     </td>
                                   </tr>
@@ -5517,7 +5079,7 @@ export default function AdminDashboard() {
                                   sortedAnalytics.map((c: any) => {
                                     const pctPaid = c.enrollmentCount > 0 ? (c.paidCount / c.enrollmentCount) * 100 : 0
                                     return (
-                                      <tr key={c.courseId} className="hover:bg-zinc-900/10 text-zinc-300">
+                                      <tr key={c.courseId} className="hover:bg-[#171223]/10 text-zinc-300">
                                         <td className="p-4">
                                           <button
                                             type="button"
@@ -5528,14 +5090,14 @@ export default function AdminDashboard() {
                                           </button>
                                         </td>
                                         <td className="p-4">
-                                          <span className="capitalize text-xs px-2 py-0.5 bg-zinc-800 text-zinc-400 rounded-full border border-zinc-700">
+                                          <span className="capitalize text-xs px-2 py-0.5 bg-zinc-800 text-zinc-400 rounded-full border border-white/15">
                                             {c.difficulty || 'All'}
                                           </span>
                                         </td>
                                         <td className="p-4 text-xs text-zinc-400 max-w-[130px] truncate" title={c.software_used}>
                                           {c.software_used || 'General'}
                                         </td>
-                                        <td className="p-4 font-mono text-zinc-300 font-medium">
+                                        <td className="p-4 text-zinc-300 font-medium">
                                           ${c.price ? Number(c.price).toFixed(2) : '49.99'}
                                         </td>
                                         <td className="p-4 font-bold text-white whitespace-nowrap">
@@ -5552,7 +5114,7 @@ export default function AdminDashboard() {
                                             onClick={() => setSelectedCoursePaymentsId(c.courseId)}
                                             size="sm"
                                             variant="outline"
-                                            className="border-zinc-855 text-xs text-zinc-300 hover:text-white"
+                                            className="border-white/10 text-xs text-zinc-300 hover:text-white"
                                           >
                                             View Analytics
                                           </Button>
@@ -5577,7 +5139,7 @@ export default function AdminDashboard() {
 
                         return (
                           <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-                            <div className="bg-zinc-900 border border-zinc-800 p-6 sm:p-8 rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto space-y-6 custom-scrollbar text-zinc-300 shadow-2xl relative font-sans">
+                            <div className="bg-[#171223] border border-white/10 p-6 sm:p-8 rounded-[6px] max-w-4xl w-full max-h-[90vh] overflow-y-auto space-y-6 custom-scrollbar text-zinc-300 shadow-2xl relative font-sans">
                               
                               {/* Close Button */}
                               <button 
@@ -5586,18 +5148,18 @@ export default function AdminDashboard() {
                                   setSelectedCoursePaymentsId(null)
                                   setPaymentsDetailSearch("")
                                 }}
-                                className="absolute top-4 right-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer text-xl font-bold"
+                                className="absolute top-4 right-4 bg-white/[0.06] hover:bg-white/10 text-zinc-400 hover:text-white w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer text-xl font-bold"
                               >
                                 &times;
                               </button>
 
                               <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4 pr-8">
                                 <div>
-                                  <span className="text-xs font-bold text-primary tracking-widest uppercase" style={{ color: '#9ACD32' }}>
+                                  <span className="text-xs font-bold text-primary" style={{ color: '#9ACD32' }}>
                                     Course Performance details
                                   </span>
                                   <h3 className="text-2xl font-bold text-white mt-1">{activeDetailCourse.title}</h3>
-                                  <p className="text-xs text-zinc-500 mt-1">
+                                  <p className="text-xs text-zinc-400 mt-1">
                                     {activeDetailCourse.software_used} &bull; Difficulty: <span className="capitalize">{activeDetailCourse.difficulty}</span> &bull; Instructor: {activeDetailCourse.instructor || 'Sambath Bun'}
                                   </p>
                                 </div>
@@ -5606,7 +5168,7 @@ export default function AdminDashboard() {
                                     type="button"
                                     onClick={() => exportCourseToExcel(activeDetailCourse, activeDetailStudents)}
                                     size="sm"
-                                    className="bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-md transition-all"
+                                    className="bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-3 py-1.5 rounded-[6px] flex items-center gap-1.5 cursor-pointer shadow-md transition-all"
                                   >
                                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -5617,7 +5179,7 @@ export default function AdminDashboard() {
                                     type="button"
                                     onClick={() => exportCourseToPDF(activeDetailCourse, activeDetailStudents, activeDetailRevenue)}
                                     size="sm"
-                                    className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-md transition-all"
+                                    className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-3 py-1.5 rounded-[6px] flex items-center gap-1.5 cursor-pointer shadow-md transition-all"
                                   >
                                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -5629,24 +5191,24 @@ export default function AdminDashboard() {
 
                               {/* Performance Widgets */}
                               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                <div className="bg-zinc-950 p-4 border border-zinc-850 rounded-2xl">
-                                  <p className="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">Total Revenue</p>
+                                <div className="bg-[#090612] p-4 border border-white/10 rounded-[6px]">
+                                  <p className="text-xs text-zinc-400 font-semibold">Total Revenue</p>
                                   <p className="text-xl font-bold text-white mt-1" style={{ color: '#9ACD32' }}>
                                     ${activeDetailRevenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                                   </p>
                                 </div>
-                                <div className="bg-zinc-950 p-4 border border-zinc-850 rounded-2xl">
-                                  <p className="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">Total Enrolled</p>
+                                <div className="bg-[#090612] p-4 border border-white/10 rounded-[6px]">
+                                  <p className="text-xs text-zinc-400 font-semibold">Total Enrolled</p>
                                   <p className="text-xl font-bold text-white mt-1">{activeDetailEnrollments.length}</p>
                                 </div>
-                                <div className="bg-zinc-950 p-4 border border-zinc-850 rounded-2xl">
-                                  <p className="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">Paid vs Manual</p>
+                                <div className="bg-[#090612] p-4 border border-white/10 rounded-[6px]">
+                                  <p className="text-xs text-zinc-400 font-semibold">Paid vs Manual</p>
                                   <p className="text-xl font-bold text-white mt-1 text-sm">
                                     {activeDetailPayments.length} Paid / {Math.max(0, activeDetailEnrollments.length - activeDetailPayments.length)} Free
                                   </p>
                                 </div>
-                                <div className="bg-zinc-950 p-4 border border-zinc-850 rounded-2xl">
-                                  <p className="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">Average Progress</p>
+                                <div className="bg-[#090612] p-4 border border-white/10 rounded-[6px]">
+                                  <p className="text-xs text-zinc-400 font-semibold">Average Progress</p>
                                   <p className="text-xl font-bold text-white mt-1">{avgProgress.toFixed(0)}%</p>
                                 </div>
                               </div>
@@ -5654,21 +5216,21 @@ export default function AdminDashboard() {
                               {/* Student List Filters */}
                               <div className="space-y-4">
                                 <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-                                  <h4 className="text-sm font-bold text-white uppercase tracking-wider">Student Roster ({filteredDetailStudents.length})</h4>
+                                  <h4 className="text-sm font-bold text-white">Student Roster ({filteredDetailStudents.length})</h4>
                                   <input
                                     type="text"
                                     value={paymentsDetailSearch}
                                     onChange={(e) => setPaymentsDetailSearch(e.target.value)}
                                     placeholder="Search by student name or email..."
-                                    className="bg-zinc-955 border border-zinc-800 rounded-xl px-4 py-1.5 text-xs text-white focus:outline-none focus:border-zinc-705 w-full sm:w-64"
+                                    className="bg-zinc-955 border border-white/10 rounded-[6px] px-4 py-1.5 text-xs text-white focus:outline-none focus:border-zinc-705 w-full sm:w-64"
                                   />
                                 </div>
 
                                 {/* Student list table */}
-                                <div className="overflow-x-auto border border-zinc-850 rounded-xl">
+                                <div className="overflow-x-auto border border-white/10 rounded-[6px]">
                                   <table className="w-full text-left border-collapse text-xs">
                                     <thead>
-                                      <tr className="bg-zinc-950 border-b border-zinc-850 text-zinc-400 font-semibold uppercase text-[10px]">
+                                      <tr className="bg-[#090612] border-b border-white/10 text-zinc-400 font-semibold text-xs">
                                         <th className="p-3">Student</th>
                                         <th className="p-3">Admission Type</th>
                                         <th className="p-3">Amount Paid</th>
@@ -5677,36 +5239,36 @@ export default function AdminDashboard() {
                                         <th className="p-3 text-right">Progress %</th>
                                       </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-zinc-955 bg-zinc-900/20">
+                                    <tbody className="divide-y divide-white/10 bg-[#0e0a18]">
                                       {filteredDetailStudents.length === 0 ? (
                                         <tr>
-                                          <td colSpan={6} className="p-8 text-center text-zinc-500">
+                                          <td colSpan={6} className="p-8 text-center text-zinc-400">
                                             No students found enrolled in this course matching filters.
                                           </td>
                                         </tr>
                                       ) : (
                                         filteredDetailStudents.map((stud: any) => (
-                                          <tr key={stud.id} className="hover:bg-zinc-950/40 text-zinc-300">
+                                          <tr key={stud.id} className="hover:bg-[#090612]/40 text-zinc-300">
                                             <td className="p-3">
                                               <div className="flex items-center gap-2">
                                                 {stud.avatar ? (
                                                   <img src={stud.avatar} alt="" className="w-6 h-6 rounded-full" />
                                                 ) : (
-                                                  <div className="w-6 h-6 rounded-full bg-zinc-850 flex items-center justify-center text-[10px] font-bold text-zinc-400">
+                                                  <div className="w-6 h-6 rounded-full bg-[#171223] flex items-center justify-center text-xs font-bold text-zinc-400">
                                                     {stud.name.charAt(0).toUpperCase()}
                                                   </div>
                                                 )}
                                                 <div>
                                                   <p className="font-semibold text-white">{stud.name}</p>
-                                                  <p className="text-[10px] text-zinc-500">{stud.email}</p>
+                                                  <p className="text-xs text-zinc-400">{stud.email}</p>
                                                 </div>
                                               </div>
                                             </td>
                                             <td className="p-3">
-                                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${
+                                              <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
                                                 stud.admissionType === 'Paid (KHQR/Stripe)'
                                                   ? 'bg-green-950/20 text-green-400 border-green-900/30'
-                                                  : 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                                                  : 'bg-zinc-800 text-zinc-400 border-white/15'
                                               }`}>
                                                 {stud.admissionType}
                                               </span>
@@ -5728,7 +5290,7 @@ export default function AdminDashboard() {
                                                     style={{ width: `${stud.progressPercent}%`, backgroundColor: '#9ACD32' }} 
                                                   />
                                                 </div>
-                                                <span className="font-mono text-zinc-200 font-bold whitespace-nowrap">{stud.progressPercent.toFixed(0)}%</span>
+                                                <span className="text-zinc-200 font-bold whitespace-nowrap">{stud.progressPercent.toFixed(0)}%</span>
                                               </div>
                                             </td>
                                           </tr>
@@ -5739,14 +5301,14 @@ export default function AdminDashboard() {
                                 </div>
                               </div>
 
-                              <div className="flex justify-end pt-2 border-t border-zinc-850">
+                              <div className="flex justify-end pt-2 border-t border-white/10">
                                 <Button
                                   type="button"
                                   onClick={() => {
                                     setSelectedCoursePaymentsId(null)
                                     setPaymentsDetailSearch("")
                                   }}
-                                  className="bg-zinc-850 hover:bg-zinc-800 text-white font-semibold px-6 rounded-xl cursor-pointer"
+                                  className="bg-[#171223] hover:bg-zinc-800 text-white font-semibold px-6 rounded-[6px] cursor-pointer"
                                 >
                                   Close
                                 </Button>
@@ -5770,43 +5332,43 @@ export default function AdminDashboard() {
         {/* 2. PROJECT FORM MODAL */}
         {showProjectModal && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-            <form onSubmit={handleSaveProject} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
+            <form onSubmit={handleSaveProject} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
               <div>
                 <h3 className="text-xl font-bold text-white">{editingProject ? "Modify Project Showcase" : "Publish New Render Showcase"}</h3>
-                <p className="text-xs text-zinc-500 mt-1">Specify visualization parameters, category, and covers.</p>
+                <p className="text-xs text-zinc-400 mt-1">Specify visualization parameters, category, and covers.</p>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Project Title</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Project Title</label>
                   <input 
                     type="text" 
                     required 
                     value={projectForm.title} 
                     onChange={(e) => setProjectForm({ ...projectForm, title: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="e.g. Modern Concrete Villa"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Slug (URL string)</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Slug (URL string)</label>
                     <input 
                       type="text" 
                       required 
                       value={projectForm.slug} 
                       onChange={(e) => setProjectForm({ ...projectForm, slug: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. modern-concrete-villa"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Category</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Category</label>
                     <select 
                       value={projectForm.category} 
                       onChange={(e) => setProjectForm({ ...projectForm, category: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                     >
                       <option>Interior</option>
                       <option>Exterior</option>
@@ -5820,7 +5382,7 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Cover Image</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Cover Image</label>
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
                       <input 
@@ -5828,7 +5390,7 @@ export default function AdminDashboard() {
                         required 
                         value={projectForm.image} 
                         onChange={(e) => setProjectForm({ ...projectForm, image: e.target.value })} 
-                        className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                        className="flex-grow bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                         placeholder="https://images.unsplash.com/..."
                       />
                       <input
@@ -5841,13 +5403,13 @@ export default function AdminDashboard() {
                       />
                       <label
                         htmlFor="project-image-file"
-                        className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center justify-center cursor-pointer transition-colors border border-zinc-800 shrink-0 ${uploadingImage ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-2.5 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-white/10 shrink-0 ${uploadingImage ? 'opacity-50 cursor-not-allowed' : ''}`}
                       >
                         {uploadingImage ? 'Uploading...' : 'Choose File'}
                       </label>
                     </div>
                     {projectForm.image && (
-                      <div className="relative w-28 h-16 rounded overflow-hidden border border-zinc-800 bg-zinc-950">
+                      <div className="relative w-28 h-16 rounded overflow-hidden border border-white/10 bg-[#090612]">
                         <img 
                           src={getMediaUrl(projectForm.image)} 
                           onError={(e) => {
@@ -5862,34 +5424,34 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Software Stack (Comma separated)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Software Stack (Comma separated)</label>
                   <input 
                     type="text" 
                     value={projectForm.software} 
                     onChange={(e) => setProjectForm({ ...projectForm, software: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="SketchUp, Lumion, Photoshop"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Project Year</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Project Year</label>
                     <input 
                       type="text" 
                       value={projectForm.year} 
                       onChange={(e) => setProjectForm({ ...projectForm, year: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. 2026"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Location</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Location</label>
                     <input 
                       type="text" 
                       value={projectForm.location} 
                       onChange={(e) => setProjectForm({ ...projectForm, location: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. Phnom Penh, Cambodia"
                     />
                   </div>
@@ -5897,102 +5459,102 @@ export default function AdminDashboard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Project Budget / Price</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Project Budget / Price</label>
                     <input 
                       type="text" 
                       value={projectForm.price} 
                       onChange={(e) => setProjectForm({ ...projectForm, price: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. $25,000"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Client</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Client</label>
                     <input 
                       type="text" 
                       value={projectForm.client} 
                       onChange={(e) => setProjectForm({ ...projectForm, client: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. Krohom Bookstore"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Project Scope</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Project Scope</label>
                   <input 
                     type="text" 
                     value={projectForm.scope} 
                     onChange={(e) => setProjectForm({ ...projectForm, scope: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="e.g. Exterior & Interior Visualization"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Key Features (Comma separated)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Key Features (Comma separated)</label>
                   <input 
                     type="text" 
                     value={projectForm.features} 
                     onChange={(e) => setProjectForm({ ...projectForm, features: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="Sustainable design, Natural lighting, Community areas"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Challenges (Comma separated)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Challenges (Comma separated)</label>
                   <input 
                     type="text" 
                     value={projectForm.challenges} 
                     onChange={(e) => setProjectForm({ ...projectForm, challenges: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="Optimizing natural light, Narrow land size"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Solutions (Comma separated)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Solutions (Comma separated)</label>
                   <input 
                     type="text" 
                     value={projectForm.solutions} 
                     onChange={(e) => setProjectForm({ ...projectForm, solutions: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="Open plan layout, Custom skylights"
                   />
                 </div>
 
-                <div className="flex items-center gap-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-850">
+                <div className="flex items-center gap-3 bg-[#090612] p-3.5 rounded-[6px] border border-white/10">
                   <input 
                     type="checkbox" 
                     id="is_featured"
                     checked={projectForm.is_featured} 
                     onChange={(e) => setProjectForm({ ...projectForm, is_featured: e.target.checked })} 
-                    className="w-4 h-4 accent-primary rounded bg-zinc-900 border-zinc-800"
+                    className="w-4 h-4 accent-primary rounded bg-[#171223] border-white/10"
                   />
-                  <label htmlFor="is_featured" className="text-xs font-bold text-zinc-300 uppercase cursor-pointer select-none">
+                  <label htmlFor="is_featured" className="text-xs font-bold text-zinc-300 cursor-pointer select-none">
                     Feature on Front Page Showcase
                   </label>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Behance Project URL (Optional)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Behance Project URL (Optional)</label>
                   <input 
                     type="url" 
                     value={projectForm.behance_url} 
                     onChange={(e) => setProjectForm({ ...projectForm, behance_url: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="https://www.behance.net/gallery/..."
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Description</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Description</label>
                   <textarea 
                     rows={3} 
                     value={projectForm.description} 
                     onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
                     placeholder="Narrative detail block about the architectural style..."
                   />
                 </div>
@@ -6019,7 +5581,7 @@ export default function AdminDashboard() {
 
           return (
             <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-              <form onSubmit={handleImportBehanceUrls} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
+              <form onSubmit={handleImportBehanceUrls} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
                 <div>
                   <h3 className="text-xl font-bold text-white">Import Older Behance Projects</h3>
                   <p className="text-xs text-zinc-400 mt-1">
@@ -6030,8 +5592,8 @@ export default function AdminDashboard() {
                 <div className="space-y-4">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-xs font-bold text-zinc-400 uppercase">Behance Gallery URLs</label>
-                      <span className={`text-xs font-mono ${lineCount > MAX_BEHANCE_IMPORT_URLS ? 'text-amber-400' : 'text-zinc-500'}`}>
+                      <label className="block text-sm font-medium text-zinc-300">Behance Gallery URLs</label>
+                      <span className={`text-xs ${lineCount > MAX_BEHANCE_IMPORT_URLS ? 'text-amber-400' : 'text-zinc-400'}`}>
                         {lineCount} / {MAX_BEHANCE_IMPORT_URLS} URLs
                       </span>
                     </div>
@@ -6040,18 +5602,18 @@ export default function AdminDashboard() {
                       required
                       value={behanceImportUrlsText}
                       onChange={(e) => setBehanceImportUrlsText(e.target.value)}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono resize-y"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-3 text-xs text-white focus:outline-none focus:border-zinc-700 resize-y"
                       placeholder={"https://www.behance.net/gallery/259926371/BLACKFRAME-CABIN\nhttps://www.behance.net/gallery/259100919/Madam-Aesthetic-Salon"}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Default Year (Optional)</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Default Year (Optional)</label>
                     <input
                       type="text"
                       value={behanceImportYear}
                       onChange={(e) => setBehanceImportYear(e.target.value)}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                       placeholder="e.g. 2024"
                     />
                   </div>
@@ -6085,43 +5647,43 @@ export default function AdminDashboard() {
         {/* STUDENT WORK SHOWCASE MODAL */}
         {showStudentWorkModal && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-            <form onSubmit={handleSaveStudentWork} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
+            <form onSubmit={handleSaveStudentWork} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
               <div>
                 <h3 className="text-xl font-bold text-white">{editingStudentWork ? "Modify Student Showcase Post" : "Publish Student Showcase Post"}</h3>
-                <p className="text-xs text-zinc-500 mt-1">Configure featured student rendering and parameters.</p>
+                <p className="text-xs text-zinc-400 mt-1">Configure featured student rendering and parameters.</p>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Post Title</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Post Title</label>
                   <input 
                     type="text" 
                     required 
                     value={studentWorkForm.title} 
                     onChange={(e) => setStudentWorkForm({ ...studentWorkForm, title: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="e.g. John Doe's Sketchup Modern Villa"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Slug (URL string)</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Slug (URL string)</label>
                     <input 
                       type="text" 
                       required 
                       value={studentWorkForm.slug} 
                       onChange={(e) => setStudentWorkForm({ ...studentWorkForm, slug: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. john-doe-modern-villa"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Architecture Field</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Architecture Field</label>
                     <select 
                       value={studentWorkForm.architecture_field} 
                       onChange={(e) => setStudentWorkForm({ ...studentWorkForm, architecture_field: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                     >
                       <option>Residential</option>
                       <option>Commercial</option>
@@ -6136,7 +5698,7 @@ export default function AdminDashboard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Link Student Profile</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Link Student Profile</label>
                     <select
                       value={studentWorkForm.student_id}
                       onChange={(e) => {
@@ -6148,7 +5710,7 @@ export default function AdminDashboard() {
                           student_name: foundProfile ? foundProfile.full_name : studentWorkForm.student_name
                         });
                       }}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                     >
                       <option value="">-- Direct Manual Input (Unlinked) --</option>
                       {profiles.filter(p => p.role === 'student').map(p => (
@@ -6157,20 +5719,20 @@ export default function AdminDashboard() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Student Display Name</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Student Display Name</label>
                     <input 
                       type="text" 
                       required 
                       value={studentWorkForm.student_name} 
                       onChange={(e) => setStudentWorkForm({ ...studentWorkForm, student_name: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="e.g. John Doe"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Cover Image URL</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Cover Image URL</label>
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
                       <input 
@@ -6178,7 +5740,7 @@ export default function AdminDashboard() {
                         required 
                         value={studentWorkForm.cover_image_url} 
                         onChange={(e) => setStudentWorkForm({ ...studentWorkForm, cover_image_url: e.target.value })} 
-                        className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                        className="flex-grow bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                         placeholder="https://images.unsplash.com/..."
                       />
                       <input
@@ -6191,13 +5753,13 @@ export default function AdminDashboard() {
                       />
                       <label
                         htmlFor="studentwork-image-file"
-                        className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center justify-center cursor-pointer transition-colors border border-zinc-800 shrink-0 ${uploadingStudentWorkImage ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-2.5 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-white/10 shrink-0 ${uploadingStudentWorkImage ? 'opacity-50 cursor-not-allowed' : ''}`}
                       >
                         {uploadingStudentWorkImage ? 'Uploading...' : 'Choose File'}
                       </label>
                     </div>
                     {studentWorkForm.cover_image_url && (
-                      <div className="relative w-28 h-16 rounded overflow-hidden border border-zinc-800 bg-zinc-950">
+                      <div className="relative w-28 h-16 rounded overflow-hidden border border-white/10 bg-[#090612]">
                         <img 
                           src={getMediaUrl(studentWorkForm.cover_image_url)} 
                           onError={(e) => {
@@ -6212,13 +5774,13 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Gallery Images (URLs separated by comma)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Gallery Images (URLs separated by comma)</label>
                   <div className="space-y-3">
                     <textarea 
                       rows={2} 
                       value={studentWorkForm.media_urls} 
                       onChange={(e) => setStudentWorkForm({ ...studentWorkForm, media_urls: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 custom-scrollbar" 
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 custom-scrollbar" 
                       placeholder="url1, url2, url3"
                     />
                     <div className="flex items-center gap-2">
@@ -6233,48 +5795,48 @@ export default function AdminDashboard() {
                       />
                       <label
                         htmlFor="studentwork-gallery-files"
-                        className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-2 rounded-xl flex items-center justify-center cursor-pointer transition-colors border border-zinc-800 shrink-0 ${uploadingStudentWorkGallery ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-2 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-white/10 shrink-0 ${uploadingStudentWorkGallery ? 'opacity-50 cursor-not-allowed' : ''}`}
                       >
                         {uploadingStudentWorkGallery ? 'Uploading...' : 'Upload to Gallery'}
                       </label>
-                      <span className="text-[10px] text-zinc-500">Append multiple screenshot files.</span>
+                      <span className="text-xs text-zinc-400">Append multiple screenshot files.</span>
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Software Stack (Comma separated)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Software Stack (Comma separated)</label>
                   <input 
                     type="text" 
                     required 
                     value={studentWorkForm.software_used} 
                     onChange={(e) => setStudentWorkForm({ ...studentWorkForm, software_used: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="SketchUp, V-Ray, Photoshop"
                   />
                 </div>
 
-                <div className="flex items-center gap-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-850">
+                <div className="flex items-center gap-3 bg-[#090612] p-3.5 rounded-[6px] border border-white/10">
                   <input 
                     type="checkbox" 
                     id="is_studentwork_published"
                     checked={studentWorkForm.is_published} 
                     onChange={(e) => setStudentWorkForm({ ...studentWorkForm, is_published: e.target.checked })} 
-                    className="w-4 h-4 accent-primary rounded bg-zinc-900 border-zinc-800"
+                    className="w-4 h-4 accent-primary rounded bg-[#171223] border-white/10"
                   />
-                  <label htmlFor="is_studentwork_published" className="text-xs font-bold text-zinc-300 uppercase cursor-pointer select-none">
+                  <label htmlFor="is_studentwork_published" className="text-xs font-bold text-zinc-300 cursor-pointer select-none">
                     Publish immediately (Publicly visible)
                   </label>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Description / Concept</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Description / Concept</label>
                   <textarea 
                     rows={3} 
                     required 
                     value={studentWorkForm.description} 
                     onChange={(e) => setStudentWorkForm({ ...studentWorkForm, description: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
                     placeholder="Explain the architectural style, constraints, student choices..."
                   />
                 </div>
@@ -6295,12 +5857,12 @@ export default function AdminDashboard() {
         {/* YOUTUBE VIDEO CMS MODAL */}
         {showVideoModal && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-            <form onSubmit={handleSaveVideo} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
+            <form onSubmit={handleSaveVideo} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-5 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-350">
               <div>
                 <h3 className="text-xl font-bold text-white">
                   {editingVideo ? "Edit YouTube Video" : "Add YouTube Video"}
                 </h3>
-                <p className="text-xs text-zinc-500 mt-1">
+                <p className="text-xs text-zinc-400 mt-1">
                   Input YouTube video details and organize it with category filters.
                 </p>
               </div>
@@ -6308,20 +5870,20 @@ export default function AdminDashboard() {
               <div className="space-y-4">
                 {!editingVideo && (
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Paste YouTube Link / Video ID</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Paste YouTube Link / Video ID</label>
                     <div className="flex gap-2">
                       <input 
                         type="text" 
                         value={videoInputUrl} 
                         onChange={(e) => setVideoInputUrl(e.target.value)} 
-                        className="flex-grow bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                        className="flex-grow bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                         placeholder="e.g. https://www.youtube.com/watch?v=ZiTuKjB1bP4 or ZiTuKjB1bP4"
                       />
                       <Button
                         type="button"
                         onClick={handleFetchVideoInfo}
                         disabled={isFetchingVideoInfo}
-                        className="bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 rounded-xl border border-zinc-800 shrink-0"
+                        className="bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 rounded-[6px] border border-white/10 shrink-0"
                       >
                         {isFetchingVideoInfo ? "Fetching..." : "Fetch Info"}
                       </Button>
@@ -6330,38 +5892,38 @@ export default function AdminDashboard() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">YouTube Video ID (11 characters)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">YouTube Video ID (11 characters)</label>
                   <input 
                     type="text" 
                     required 
                     readOnly={!!editingVideo}
                     value={videoForm.video_id} 
                     onChange={(e) => setVideoForm({ ...videoForm, video_id: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono disabled:opacity-50" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 disabled:opacity-50" 
                     placeholder="e.g. ZiTuKjB1bP4"
                     disabled={!!editingVideo}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Video Title</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Video Title</label>
                   <input 
                     type="text" 
                     required 
                     value={videoForm.title} 
                     onChange={(e) => setVideoForm({ ...videoForm, title: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="Auto-filled or enter video title"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Category / Filter</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Category / Filter</label>
                     <select 
                       value={videoForm.category} 
                       onChange={(e) => setVideoForm({ ...videoForm, category: e.target.value })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                     >
                       <option>Photoshop</option>
                       <option>D5 Render</option>
@@ -6372,36 +5934,36 @@ export default function AdminDashboard() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Publish Date</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1.5">Publish Date</label>
                     <input 
                       type="datetime-local" 
                       value={videoForm.published_at ? videoForm.published_at.substring(0, 16) : ""} 
                       onChange={(e) => setVideoForm({ ...videoForm, published_at: e.target.value ? new Date(e.target.value).toISOString() : "" })} 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-850">
+                <div className="flex items-center gap-3 bg-[#090612] p-3.5 rounded-[6px] border border-white/10">
                   <input 
                     type="checkbox" 
                     id="is_featured_video"
                     checked={videoForm.is_featured} 
                     onChange={(e) => setVideoForm({ ...videoForm, is_featured: e.target.checked })} 
-                    className="w-4 h-4 accent-primary rounded bg-zinc-900 border-zinc-800"
+                    className="w-4 h-4 accent-primary rounded bg-[#171223] border-white/10"
                   />
-                  <label htmlFor="is_featured_video" className="text-xs font-bold text-zinc-300 uppercase cursor-pointer select-none">
+                  <label htmlFor="is_featured_video" className="text-xs font-bold text-zinc-300 cursor-pointer select-none">
                     Feature Video (Highlights on public page)
                   </label>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Description (Optional)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Description (Optional)</label>
                   <textarea 
                     rows={3} 
                     value={videoForm.description} 
                     onChange={(e) => setVideoForm({ ...videoForm, description: e.target.value })} 
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none" 
                     placeholder="Brief description of what is covered in this video..."
                   />
                 </div>
@@ -6473,13 +6035,13 @@ export default function AdminDashboard() {
 
           return (
             <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-40 p-4">
-              <div className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-6 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-300">
-                <div className="flex justify-between items-start border-b border-zinc-800 pb-4">
+              <div className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-6 animate-in fade-in zoom-in-95 duration-150 custom-scrollbar text-zinc-300">
+                <div className="flex justify-between items-start border-b border-white/10 pb-4">
                   <div>
                     <h3 className="text-xl font-bold text-white flex items-center gap-2">
                       Syllabus Editor: {activeSyllabusCourse.title}
                     </h3>
-                    <p className="text-xs text-zinc-500 mt-1">Manage, add, and re-order lessons modules in the curriculum.</p>
+                    <p className="text-xs text-zinc-400 mt-1">Manage, add, and re-order lessons modules in the curriculum.</p>
                   </div>
                   <div className="flex items-center gap-2">
                     {hasDuplicates && (
@@ -6508,7 +6070,7 @@ export default function AdminDashboard() {
                 </div>
 
                 {hasDuplicates && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs flex items-center justify-between">
+                  <div className="p-3 rounded-[6px] bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
                       <span>Duplicate sequence index numbers detected in this syllabus.</span>
@@ -6537,8 +6099,8 @@ export default function AdminDashboard() {
                   onReorderSuccess={() => invalidateAll()}
                 />
 
-                <div className="pt-2 border-t border-zinc-800 flex justify-end">
-                  <Button onClick={() => setShowSyllabusModal(false)} variant="outline" className="border-zinc-850 px-6">
+                <div className="pt-2 border-t border-white/10 flex justify-end">
+                  <Button onClick={() => setShowSyllabusModal(false)} variant="outline" className="border-white/10 px-6">
                     Close Syllabus Editor
                   </Button>
                 </div>
@@ -6550,31 +6112,31 @@ export default function AdminDashboard() {
         {/* 4. LESSON FORM DIALOG (SUB-MODAL) */}
         {showLessonModal && (
           <div className="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <form onSubmit={handleSaveLesson} className="bg-zinc-950 border border-zinc-850 p-6 rounded-2xl max-w-md w-full space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <form onSubmit={handleSaveLesson} className="bg-[#090612] border border-white/10 p-6 rounded-[6px] max-w-md w-full space-y-4 animate-in fade-in zoom-in-95 duration-150">
               <div>
                 <h4 className="text-lg font-bold text-white">{editingLesson ? "Modify Lesson Module" : "Add Lesson Module"}</h4>
-                <p className="text-xs text-zinc-500 mt-1">Specify title, video provider hash ID, and sequence indexes.</p>
+                <p className="text-xs text-zinc-400 mt-1">Specify title, video provider hash ID, and sequence indexes.</p>
               </div>
 
               <div className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1">Lesson Title</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1">Lesson Title</label>
                   <input 
                     type="text" 
                     required 
                     value={lessonForm.title} 
                     onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })} 
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700" 
+                    className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700" 
                     placeholder="e.g. 1. Intro to D5 Workspace"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1">Video Source</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1">Video Source</label>
                   <select
                     value={lessonForm.source}
                     onChange={(e) => setLessonForm({ ...lessonForm, source: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700"
+                    className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700"
                   >
                     <option value="direct">Direct MP4 URL</option>
                     <option value="bunny">Bunny Stream (video ID)</option>
@@ -6584,67 +6146,67 @@ export default function AdminDashboard() {
                 <div>
                   {lessonForm.source === 'bunny' ? (
                     <>
-                      <label className="block text-xs font-bold text-zinc-400 uppercase mb-1">Bunny Video ID</label>
+                      <label className="block text-sm font-medium text-zinc-300 mb-1">Bunny Video ID</label>
                       <input
                         type="text"
                         required
                         value={lessonForm.video_url}
                         onChange={(e) => setLessonForm({ ...lessonForm, video_url: e.target.value })}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700"
                         placeholder="e.g. 9f8c7e6d-1a2b-3c4d-5e6f-7a8b9c0d1e2f"
                       />
-                      <p className="text-[10px] text-zinc-500 mt-1">The video GUID from your Bunny Stream library. Playback is signed server-side and expires after 2 hours.</p>
+                      <p className="text-xs text-zinc-400 mt-1">The video GUID from your Bunny Stream library. Playback is signed server-side and expires after 2 hours.</p>
                     </>
                   ) : (
                     <>
-                      <label className="block text-xs font-bold text-zinc-400 uppercase mb-1">Video URL (direct .mp4 link)</label>
+                      <label className="block text-sm font-medium text-zinc-300 mb-1">Video URL (direct .mp4 link)</label>
                       <input
                         type="text"
                         required
                         value={lessonForm.video_url}
                         onChange={(e) => setLessonForm({ ...lessonForm, video_url: e.target.value })}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700"
                         placeholder="https://your-cdn.com/lesson-01.mp4"
                       />
-                      <p className="text-[10px] text-zinc-500 mt-1">Must be a direct video file URL (.mp4). YouTube/Vimeo page links will not play in the classroom player.</p>
+                      <p className="text-xs text-zinc-400 mt-1">Must be a direct video file URL (.mp4). YouTube/Vimeo page links will not play in the classroom player.</p>
                     </>
                   )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1">Duration (Seconds)</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1">Duration (Seconds)</label>
                     <input 
                       type="number" 
                       required 
                       value={lessonForm.duration} 
                       onChange={(e) => setLessonForm({ ...lessonForm, duration: e.target.value })} 
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono" 
+                      className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="600"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-1">Sequence Order Index</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-1">Sequence Order Index</label>
                     <input 
                       type="number" 
                       required 
                       value={lessonForm.index} 
                       onChange={(e) => setLessonForm({ ...lessonForm, index: e.target.value })} 
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono" 
+                      className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700" 
                       placeholder="1"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Module Cover Image (Thumbnail)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Module Cover Image (Thumbnail)</label>
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <input 
                         type="text" 
                         value={lessonForm.thumbnail_url} 
                         onChange={(e) => setLessonForm({ ...lessonForm, thumbnail_url: e.target.value })} 
-                        className="flex-grow bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono text-[10px]" 
+                        className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 text-xs" 
                         placeholder="e.g. /assets/images/... or https://..."
                       />
                       <input
@@ -6657,29 +6219,29 @@ export default function AdminDashboard() {
                       />
                       <label
                         htmlFor="lesson-thumbnail-file"
-                        className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-2 rounded-xl flex items-center justify-center cursor-pointer transition-colors border border-zinc-800 shrink-0 ${uploadingLessonThumbnail ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-2 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-white/10 shrink-0 ${uploadingLessonThumbnail ? 'opacity-50 cursor-not-allowed' : ''}`}
                       >
                         {uploadingLessonThumbnail ? 'Uploading...' : 'Choose Image'}
                       </label>
                     </div>
                     {lessonForm.thumbnail_url && (
-                      <div className="w-28 aspect-video rounded-lg overflow-hidden border border-zinc-800 bg-zinc-900 relative">
+                      <div className="w-28 aspect-video rounded-[6px] overflow-hidden border border-white/10 bg-[#171223] relative">
                         <img src={getMediaUrl(lessonForm.thumbnail_url)} alt="Thumbnail Preview" className="w-full h-full object-cover" />
                       </div>
                     )}
-                    <p className="text-[10px] text-zinc-500">Provide an image URL or upload directly. This cover image appears in the course modules list and classroom video player.</p>
+                    <p className="text-xs text-zinc-400">Provide an image URL or upload directly. This cover image appears in the course modules list and classroom video player.</p>
                   </div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className="block text-xs font-bold text-zinc-400 uppercase">
+                    <label className="block text-sm font-medium text-zinc-300">
                       Lesson Attachments & Google Drive Links
                     </label>
                     <button
                       type="button"
                       onClick={() => setResourceItems(prev => [...prev, { url: "", desc: "" }])}
-                      className="text-[11px] text-[#9ACD32] hover:underline flex items-center gap-1 font-semibold"
+                      className="text-xs text-[#9ACD32] hover:underline flex items-center gap-1 font-semibold"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add Another Link
                     </button>
@@ -6691,9 +6253,9 @@ export default function AdminDashboard() {
                       const isTelegram = resItem.url.includes('t.me') || resItem.url.includes('telegram')
 
                       return (
-                        <div key={rIdx} className="p-3 bg-zinc-950 rounded-xl border border-zinc-850 space-y-2 relative">
+                        <div key={rIdx} className="p-3 bg-[#090612] rounded-[6px] border border-white/10 space-y-2 relative">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-zinc-400 uppercase font-mono flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
                               Attachment #{rIdx + 1}
                               {isDrive && <span className="text-blue-400 font-normal">&bull; Google Drive</span>}
                               {isTelegram && <span className="text-[#229ED9] font-normal">&bull; Telegram</span>}
@@ -6719,7 +6281,7 @@ export default function AdminDashboard() {
                                 newItems[rIdx].url = e.target.value
                                 setResourceItems(newItems)
                               }} 
-                              className="flex-grow bg-zinc-900 border border-zinc-800 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono text-[10px]" 
+                              className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 text-xs" 
                               placeholder="Link: https://drive.google.com/drive/folders/... or file URL"
                             />
                             {rIdx === 0 && (
@@ -6733,7 +6295,7 @@ export default function AdminDashboard() {
                                 />
                                 <label
                                   htmlFor="lesson-asset-file"
-                                  className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors border border-zinc-800 shrink-0 ${uploadingLessonAsset ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                  className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-3 py-2 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-white/10 shrink-0 ${uploadingLessonAsset ? 'opacity-50 cursor-not-allowed' : ''}`}
                                 >
                                   {uploadingLessonAsset ? 'Uploading...' : 'Upload'}
                                 </label>
@@ -6750,7 +6312,7 @@ export default function AdminDashboard() {
                                 newItems[rIdx].desc = e.target.value
                                 setResourceItems(newItems)
                               }}
-                              className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-zinc-700"
+                              className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3 py-1.5 text-xs text-white focus:outline-none focus:border-zinc-700"
                               placeholder="Material Name / Description (e.g. 3D Models, PDF Guide, etc.)"
                             />
                           </div>
@@ -6758,12 +6320,12 @@ export default function AdminDashboard() {
                       )
                     })}
                   </div>
-                  <p className="text-[10px] text-zinc-500 mt-1.5">Add multiple links (e.g., 1 Google Drive for 3D Models, 1 link for PDF documentation, 1 link for HDRI textures).</p>
+                  <p className="text-xs text-zinc-400 mt-1.5">Add multiple links (e.g., 1 Google Drive for 3D Models, 1 link for PDF documentation, 1 link for HDRI textures).</p>
                 </div>
               </div>
 
               <div className="flex gap-3 justify-end pt-1">
-                <Button type="button" variant="ghost" onClick={() => setShowLessonModal(false)} className="text-zinc-500 hover:text-white text-xs">
+                <Button type="button" variant="ghost" onClick={() => setShowLessonModal(false)} className="text-zinc-400 hover:text-white text-xs">
                   Cancel
                 </Button>
                 <Button type="submit" className="bg-primary text-black font-bold text-xs px-5" style={{ backgroundColor: '#9ACD32', color: '#000' }}>
@@ -6776,46 +6338,46 @@ export default function AdminDashboard() {
         {/* CREATE / EDIT MODULE MODAL */}
         {showModuleModal && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-            <form onSubmit={handleSaveModule} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full space-y-5 text-zinc-300">
+            <form onSubmit={handleSaveModule} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-lg w-full space-y-5 text-zinc-300">
               <h3 className="text-xl font-bold text-white">
                 {editingModuleId ? "Edit Module" : "Create New Module"}
               </h3>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Module Title</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Module Title</label>
                   <input
                     type="text"
                     required
                     value={moduleForm.title}
                     onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                     placeholder="e.g. 04. Material Fundamentals"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Order Index</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Order Index</label>
                   <input
                     type="number"
                     required
                     value={moduleForm.order_index}
                     onChange={(e) => setModuleForm({ ...moduleForm, order_index: parseInt(e.target.value) || 1 })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 font-mono"
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Cover Image (URL or Upload File)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Cover Image (URL or Upload File)</label>
                   <div className="flex gap-2 items-center">
                     <input
                       type="text"
                       value={moduleForm.cover_image_url}
                       onChange={(e) => setModuleForm({ ...moduleForm, cover_image_url: e.target.value })}
-                      className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
+                      className="flex-1 bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700"
                       placeholder="https://... or /assets/images/D5_class_img/M4.jpg"
                     />
-                    <label className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-zinc-800 h-full ${uploadingModuleCover ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                    <label className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-4 py-2.5 rounded-[6px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-white/10 h-full ${uploadingModuleCover ? 'opacity-50 cursor-not-allowed' : ''}`}>
                       <input
                         type="file"
                         accept="image/*"
@@ -6837,7 +6399,7 @@ export default function AdminDashboard() {
                     </label>
                   </div>
                   {moduleForm.cover_image_url && (
-                    <div className="mt-2 relative w-full h-32 rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
+                    <div className="mt-2 relative w-full h-32 rounded-[6px] overflow-hidden border border-white/10 bg-[#090612]">
                       <img
                         src={getMediaUrl(moduleForm.cover_image_url)}
                         alt="Module Cover Preview"
@@ -6851,12 +6413,12 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">Description (Optional)</label>
+                  <label className="block text-sm font-medium text-zinc-300 mb-1.5">Description (Optional)</label>
                   <textarea
                     rows={3}
                     value={moduleForm.description}
                     onChange={(e) => setModuleForm({ ...moduleForm, description: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
+                    className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-700 resize-none"
                     placeholder="Brief summary of what this module covers..."
                   />
                 </div>
@@ -6879,7 +6441,7 @@ export default function AdminDashboard() {
           const sortedLessons = [...modulesTabLessons].sort((a: any, b: any) => (a.order_index || 0) - (b.order_index || 0))
           return (
             <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
-              <form onSubmit={handleSaveAssignLessons} className="bg-zinc-900 border border-zinc-800 p-8 rounded-3xl max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-5 text-zinc-300 custom-scrollbar">
+              <form onSubmit={handleSaveAssignLessons} className="bg-[#171223] border border-white/10 p-8 rounded-[6px] max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-5 text-zinc-300 custom-scrollbar">
                 <div>
                   <h3 className="text-xl font-bold text-white">Assign Lessons to Module</h3>
                   <p className="text-xs text-zinc-400 mt-1">
@@ -6887,16 +6449,16 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar border border-zinc-800 p-3 rounded-xl bg-zinc-950">
+                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar border border-white/10 p-3 rounded-[6px] bg-[#090612]">
                   {sortedLessons.length === 0 ? (
-                    <p className="text-xs text-zinc-500 italic p-2 text-center">No syllabus lessons found for this course.</p>
+                    <p className="text-xs text-zinc-400 italic p-2 text-center">No syllabus lessons found for this course.</p>
                   ) : (
                     sortedLessons.map((les: any) => {
                     const isChecked = assignLessonIds.includes(les.lesson_id)
                     return (
                       <label
                         key={les.lesson_id}
-                        className="flex items-center gap-3 p-2.5 rounded-lg border border-zinc-850 hover:bg-zinc-900/50 cursor-pointer select-none transition-colors"
+                        className="flex items-center gap-3 p-2.5 rounded-[6px] border border-white/10 hover:bg-[#171223]/50 cursor-pointer select-none transition-colors"
                       >
                         <input
                           type="checkbox"
@@ -6908,11 +6470,11 @@ export default function AdminDashboard() {
                               setAssignLessonIds((prev) => prev.filter((id) => id !== les.lesson_id))
                             }
                           }}
-                          className="w-4 h-4 accent-[#9ACD32] rounded bg-zinc-900 border-zinc-800"
+                          className="w-4 h-4 accent-[#9ACD32] rounded bg-[#171223] border-white/10"
                         />
                         <div className="min-w-0 flex-grow">
                           <p className="text-xs font-semibold text-white truncate">{les.title}</p>
-                          <p className="text-[10px] text-zinc-500 font-mono">Index: #{les.order_index || 1} • {les.duration_minutes || 10}m</p>
+                          <p className="text-xs text-zinc-400">Index: #{les.order_index || 1} • {les.duration_minutes || 10}m</p>
                         </div>
                       </label>
                     )
@@ -6920,13 +6482,13 @@ export default function AdminDashboard() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-zinc-850">
+              <div className="flex items-center justify-between pt-2 border-t border-white/10">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={handleResetAssignLessons}
-                  className="border-zinc-800 text-xs text-zinc-400 hover:text-white hover:border-zinc-700"
+                  className="border-white/10 text-xs text-zinc-400 hover:text-white hover:border-zinc-700"
                 >
                   Reset to Saved
                 </Button>
@@ -6943,12 +6505,7 @@ export default function AdminDashboard() {
           </div>
         )})}
           </div>
-
-        </div>
-      </div>
-
-      <Footer />
-    </main>
+    </AdminShell>
   )
 }
 

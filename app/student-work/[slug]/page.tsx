@@ -308,7 +308,7 @@ export default function StudentWorkDetailPage() {
                     <span className="text-zinc-500 font-medium shrink-0 flex items-center gap-1.5">
                       <Code className="w-4 h-4" /> Software
                     </span>
-                    <span className="text-zinc-350 font-mono text-xs text-right">
+                    <span className="text-zinc-350 text-xs text-right">
                       {post.software_used}
                     </span>
                   </div>

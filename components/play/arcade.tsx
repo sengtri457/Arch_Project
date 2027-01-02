@@ -6,15 +6,15 @@ import { animate, AnimatePresence, motion, useReducedMotion } from "framer-motio
 import { Check, X } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
 import {
-  ARCADE_SOFTWARE,
   comboFromKeyPress,
   combosMatch,
-  getShortcut,
   gradeDrill,
+  neededToPass,
   pickChoices,
   pickDrill,
-  type ArcadeSoftware,
+  type ArcadeConfig,
   type DrillResult,
+  type Shortcut,
 } from "@/lib/gamification/hotkeys"
 import { fetchJson } from "@/lib/fetch-json"
 import { queryKeys } from "@/lib/react-query/query-keys"
@@ -28,7 +28,8 @@ type FinishResult = DrillResult & { durationMs: number; xpAwarded: number }
 
 interface Drill {
   runId: string | null
-  shortcutIds: string[]
+  shortcuts: Shortcut[]
+  passPct: number
   choices: string[][]
   startedAt: number
 }
@@ -74,10 +75,11 @@ function CountUp({ value }: { value: number }) {
   )
 }
 
-export function Arcade() {
+/** `config` holds only what students may see. */
+export function Arcade({ config }: { config: ArcadeConfig }) {
   const { user, loading } = useAuth()
   const queryClient = useQueryClient()
-  const [software, setSoftware] = useState<ArcadeSoftware>("sketchup")
+  const [software, setSoftware] = useState(config.software[0]?.id ?? "")
   const [mode, setMode] = useState<Mode>("keys")
   const [drill, setDrill] = useState<Drill | null>(null)
   const [answers, setAnswers] = useState<string[]>([])
@@ -90,7 +92,7 @@ export function Arcade() {
   const leaderboard = useQuery({
     queryKey: queryKeys.play.arcade(user?.id ?? "none", software),
     queryFn: () => fetchJson<{ leaderboard: LeaderboardRow[] }>(`/api/arcade?software=${software}`),
-    enabled: Boolean(user),
+    enabled: Boolean(user && software),
   })
 
   // Touch devices have no keyboard, so start them on answer buttons.
@@ -107,18 +109,19 @@ export function Arcade() {
   }
 
   const start = async () => {
+    const pool = config.software.find((p) => p.id === software)?.shortcuts ?? []
     reset()
     setBusy(true)
     try {
       const run = user
-        ? await fetchJson<{ runId: string; shortcutIds: string[] }>("/api/arcade", {
+        ? await fetchJson<{ runId: string; shortcuts: Shortcut[]; passPct: number }>("/api/arcade", {
             method: "POST",
             body: { action: "start", software },
           })
-        : { runId: null, shortcutIds: pickDrill(software) }
+        : { runId: null, shortcuts: pickDrill(pool, config.drillLength), passPct: config.passPct }
       setDrill({
         ...run,
-        choices: run.shortcutIds.map((id) => pickChoices(software, id)),
+        choices: run.shortcuts.map((s) => pickChoices(pool, s.combo)),
         startedAt: Date.now(),
       })
       // Bring the prompt and the whole keyboard into view.
@@ -132,15 +135,15 @@ export function Arcade() {
 
   const answer = useCallback(
     async (combo: string) => {
-      if (!drill || answersRef.current.length >= drill.shortcutIds.length) return
+      if (!drill || answersRef.current.length >= drill.shortcuts.length) return
       const next = [...answersRef.current, combo]
       answersRef.current = next
       setAnswers(next)
-      if (next.length < drill.shortcutIds.length) return
+      if (next.length < drill.shortcuts.length) return
 
       const durationMs = Date.now() - drill.startedAt
       if (!drill.runId) {
-        setResult({ ...gradeDrill(software, drill.shortcutIds, next, durationMs), durationMs, xpAwarded: 0 })
+        setResult({ ...gradeDrill(drill.shortcuts, next, durationMs, drill.passPct), durationMs, xpAwarded: 0 })
         return
       }
       setBusy(true)
@@ -160,10 +163,10 @@ export function Arcade() {
         setBusy(false)
       }
     },
-    [drill, queryClient, software]
+    [drill, queryClient]
   )
 
-  const isRunning = Boolean(drill && !result && answers.length < drill.shortcutIds.length)
+  const isRunning = Boolean(drill && !result && answers.length < drill.shortcuts.length)
 
   useEffect(() => {
     if (!isRunning || mode !== "keys") return
@@ -180,12 +183,12 @@ export function Arcade() {
   }, [answer, isRunning, mode])
 
   const index = answers.length
-  const prompt = drill && isRunning ? getShortcut(software, drill.shortcutIds[index]) : undefined
-  const lastShortcut = drill && index > 0 ? getShortcut(software, drill.shortcutIds[index - 1]) : undefined
+  const prompt = drill && isRunning ? drill.shortcuts[index] : undefined
+  const lastShortcut = drill && index > 0 ? drill.shortcuts[index - 1] : undefined
   const lastRight = Boolean(lastShortcut && combosMatch(answers[index - 1], lastShortcut.combo))
 
   const marks = drill
-    ? drill.shortcutIds.map((id, i) => (i < index ? combosMatch(answers[i], getShortcut(software, id)?.combo ?? "") : null))
+    ? drill.shortcuts.map((s, i) => (i < index ? combosMatch(answers[i], s.combo) : null))
     : []
   let inARow = 0
   while (inARow < index && marks[index - 1 - inARow]) inARow++
@@ -194,12 +197,14 @@ export function Arcade() {
       ? { id: index, right: lastShortcut.combo, wrong: lastRight ? undefined : answers[index - 1] }
       : undefined
 
+  if (config.software.length === 0) return <Notice>The Arcade has no shortcuts right now. Please come back later.</Notice>
+
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[1fr_320px]">
       <section ref={drillRef} aria-label="Drill" className={cn(cardClass, "scroll-mt-28 p-5 sm:p-8")}>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex rounded-xl border border-zinc-800 bg-[#0b0b12] p-1" role="group" aria-label="Software">
-            {ARCADE_SOFTWARE.map((s) => (
+          <div className="flex flex-wrap rounded-xl border border-zinc-800 bg-[#0b0b12] p-1" role="group" aria-label="Software">
+            {config.software.map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -267,7 +272,7 @@ export function Arcade() {
           {prompt && drill && (
             <>
               <p className="text-sm text-zinc-400">
-                {index + 1} of {drill.shortcutIds.length}
+                {index + 1} of {drill.shortcuts.length}
               </p>
               <div className="relative mt-3 flex min-h-14 w-full items-center justify-center">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -330,14 +335,13 @@ export function Arcade() {
                     ? user
                       ? "Passed. You already earned today's XP for this software."
                       : "Passed. Sign in to save scores and earn XP."
-                    : "Get 8 of 10 right to pass."}
+                    : `Get ${neededToPass(result.total, drill.passPct)} of ${result.total} right to pass.`}
               </p>
               <ul className="mx-auto mt-6 grid max-w-lg gap-2 text-left text-sm sm:grid-cols-2">
-                {drill.shortcutIds.map((id, i) => {
-                  const shortcut = getShortcut(software, id)!
+                {drill.shortcuts.map((shortcut, i) => {
                   const right = combosMatch(answers[i], shortcut.combo)
                   return (
-                    <li key={id} className="play-rise flex items-center gap-2.5 rounded-lg bg-[#0f0f16] px-3 py-2.5" style={{ "--d": `${200 + i * 50}ms` } as CSSProperties}>
+                    <li key={shortcut.id} className="play-rise flex items-center gap-2.5 rounded-lg bg-[#0f0f16] px-3 py-2.5" style={{ "--d": `${200 + i * 50}ms` } as CSSProperties}>
                       {right ? <Check className="h-4 w-4 shrink-0 text-[#9ACD32]" aria-hidden="true" /> : <X className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />}
                       <span className="min-w-0 flex-1 text-zinc-200">{shortcut.action}</span>
                       <span className={cn("shrink-0 font-semibold", right ? "text-[#9ACD32]" : "text-amber-300")}>

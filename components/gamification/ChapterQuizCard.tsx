@@ -30,7 +30,7 @@ export function ChapterQuizCard({
 
   if (isLoading) {
     return (
-      <div className="border-t border-zinc-850 pt-5">
+      <div className="border-t border-white/10 pt-5">
         <div className="bg-zinc-900/40 border border-zinc-800 rounded-xl p-5 animate-pulse space-y-3">
           <div className="h-4 bg-zinc-800 rounded w-40" />
           <div className="h-10 bg-zinc-800/80 rounded-lg" />
@@ -42,7 +42,7 @@ export function ChapterQuizCard({
 
   if (error) {
     return (
-      <div className="border-t border-zinc-850 pt-5">
+      <div className="border-t border-white/10 pt-5">
         <div className="bg-zinc-900/40 border border-red-900/40 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-red-300">
             Could not load this chapter quiz. Please try again.
@@ -105,16 +105,16 @@ export function ChapterQuizCard({
     : "Not Started"
 
   return (
-    <div className="border-t border-zinc-850 pt-5 space-y-4">
+    <div className="border-t border-white/10 pt-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ClipboardCheck className="w-4 h-4 text-[#9ACD32]" aria-hidden="true" />
-          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-200">
+          <h3 className="text-base font-semibold text-white">
             {quiz.title}
           </h3>
         </div>
         <span
-          className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
+          className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
             hasPassed
               ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
               : summary && summary.attemptCount > 0
