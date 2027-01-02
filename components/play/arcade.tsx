@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { Keyboard } from "./keyboard"
 import { cardClass, primaryButton } from "./play-config"
 import { LoadingBlock, Notice, SignInNotice } from "./play-ui"
+import { SoftwareLogo } from "./software-logo"
 
 type Mode = "keys" | "tap"
 type FinishResult = DrillResult & { durationMs: number; xpAwarded: number }
@@ -182,6 +183,7 @@ export function Arcade({ config }: { config: ArcadeConfig }) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [answer, isRunning, mode])
 
+  const programName = config.software.find((p) => p.id === software)?.name ?? ""
   const index = answers.length
   const prompt = drill && isRunning ? drill.shortcuts[index] : undefined
   const lastShortcut = drill && index > 0 ? drill.shortcuts[index - 1] : undefined
@@ -226,7 +228,10 @@ export function Arcade({ config }: { config: ArcadeConfig }) {
                     transition={{ type: "spring", stiffness: 420, damping: 34 }}
                   />
                 )}
-                <span className="relative">{s.name}</span>
+                <span className="relative flex items-center gap-2.5">
+                  <SoftwareLogo name={s.name} />
+                  {s.name}
+                </span>
               </button>
             ))}
           </div>
@@ -264,6 +269,7 @@ export function Arcade({ config }: { config: ArcadeConfig }) {
 
           {!drill && !busy && !error && (
             <>
+              <SoftwareLogo key={software} name={programName} className="play-rise mb-5 h-16 w-16" />
               <p className="text-2xl font-bold sm:text-3xl">{mode === "keys" ? "Keep your hands on the keyboard" : "How many shortcuts do you know?"}</p>
               <p className="mt-3 max-w-md text-zinc-300">You see a tool name and give its shortcut. The clock starts when you press the button.</p>
             </>
@@ -271,8 +277,9 @@ export function Arcade({ config }: { config: ArcadeConfig }) {
 
           {prompt && drill && (
             <>
-              <p className="text-sm text-zinc-400">
-                {index + 1} of {drill.shortcuts.length}
+              <p className="flex items-center gap-2 text-sm text-zinc-400">
+                <SoftwareLogo name={programName} />
+                {programName}, {index + 1} of {drill.shortcuts.length}
               </p>
               <div className="relative mt-3 flex min-h-14 w-full items-center justify-center">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -370,8 +377,9 @@ export function Arcade({ config }: { config: ArcadeConfig }) {
       </section>
 
       <section aria-labelledby="leaderboard-title">
-        <h2 id="leaderboard-title" className="text-lg font-bold">
-          Best scores
+        <h2 id="leaderboard-title" className="flex items-center gap-2.5 text-lg font-bold">
+          <SoftwareLogo name={programName} />
+          {programName} best scores
         </h2>
         <div className="mt-4">
           {!user ? (
