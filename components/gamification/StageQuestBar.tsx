@@ -1,5 +1,7 @@
 "use client"
 
+import { Check } from "lucide-react"
+import { cn } from "@/lib/utils"
 import type {
   CourseProgressionResult,
   MissingRequirement,
@@ -18,54 +20,32 @@ export function StageQuestBar({ moduleStatus }: StageQuestBarProps) {
     moduleStatus.exerciseCount === 0 ||
     moduleStatus.submittedExerciseCount >= moduleStatus.exerciseCount
 
+  const items = [
+    { label: `Lessons ${moduleStatus.completedLessonCount}/${moduleStatus.lessonCount}`, done: lessonsDone },
+    ...(moduleStatus.exerciseCount > 0
+      ? [{ label: `Exercises ${moduleStatus.submittedExerciseCount}/${moduleStatus.exerciseCount}`, done: exercisesDone }]
+      : []),
+    ...(moduleStatus.hasPublishedQuiz
+      ? [{ label: moduleStatus.quizPassed ? "Quiz passed" : "Quiz to do", done: moduleStatus.quizPassed }]
+      : []),
+  ]
+
   return (
-    <div className="bg-zinc-900/30 border border-zinc-850 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div className="flex items-center gap-2 text-zinc-200 font-semibold min-w-0">
-        <span>Stage Quest:</span>
-        <span className="text-[#9ACD32] truncate">{moduleStatus.title}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={`px-2.5 py-1 rounded-full border ${
-            lessonsDone
-              ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-              : "bg-zinc-950 text-zinc-300 border-zinc-800"
-          }`}
-        >
-          Lessons {moduleStatus.completedLessonCount}/{moduleStatus.lessonCount}
-        </span>
-        {moduleStatus.exerciseCount > 0 && (
-          <span
-            className={`px-2.5 py-1 rounded-full border ${
-              exercisesDone
-                ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-                : "bg-zinc-950 text-zinc-300 border-zinc-800"
-            }`}
-          >
-            Exercises {moduleStatus.submittedExerciseCount}/{moduleStatus.exerciseCount}
-          </span>
-        )}
-        {moduleStatus.hasPublishedQuiz && (
-          <span
-            className={`px-2.5 py-1 rounded-full border ${
-              moduleStatus.quizPassed
-                ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-                : "bg-zinc-950 text-zinc-300 border-zinc-800"
-            }`}
-          >
-            Quiz {moduleStatus.quizPassed ? "passed" : "pending"}
-          </span>
-        )}
-        <span
-          className={`px-2.5 py-1 rounded-full border ${
-            moduleStatus.completed
-              ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40"
-              : "bg-zinc-950 text-zinc-300 border-zinc-800"
-          }`}
-        >
-          {moduleStatus.completed ? "Stage complete" : "In progress"}
-        </span>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-1 text-sm">
+      <p className="font-semibold text-white">{moduleStatus.completed ? "Chapter complete" : "Chapter progress"}</p>
+      <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {items.map((item) => (
+          <li key={item.label} className={cn("flex items-center gap-2 transition-colors", item.done ? "text-primary" : "text-zinc-300")}>
+            {item.done ? (
+              <Check className="size-4" aria-hidden="true" />
+            ) : (
+              <span aria-hidden="true" className="size-3.5 rounded-full border-2 border-zinc-600" />
+            )}
+            {item.label}
+            <span className="sr-only">{item.done ? "(done)" : "(not done)"}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

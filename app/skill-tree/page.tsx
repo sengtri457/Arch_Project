@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <PlayPage title="Skill Tree" intro="Finish a course to open the ones that branch from it. Finished chapters unlock files you can keep.">
+    <PlayPage title="Skill Tree" intro="Finish a course to open the ones that branch from it. Finished chapters unlock files you can keep." alwaysOpen>
       <SkillTree />
     </PlayPage>
   )

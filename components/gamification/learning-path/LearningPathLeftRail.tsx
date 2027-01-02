@@ -4,11 +4,13 @@ import Link from "next/link"
 import {
   BookOpen,
   Compass,
+  Gamepad2,
   GraduationCap,
   LayoutDashboard,
+  Lock,
   User,
 } from "lucide-react"
-import { getMediaUrl } from "@/lib/utils"
+import { usePlayAccess } from "@/components/play/use-play-access"
 
 interface NavItem {
   id: string
@@ -16,6 +18,7 @@ interface NavItem {
   href: string
   icon: typeof Compass
   active?: boolean
+  locked?: boolean
 }
 
 export interface LearningPathLeftRailProps {
@@ -29,7 +32,8 @@ export interface LearningPathLeftRailProps {
 function buildNavItems(
   slug: string,
   isAuthenticated: boolean,
-  isAdmin: boolean
+  isAdmin: boolean,
+  playLocked: boolean
 ): NavItem[] {
   return [
     {
@@ -44,6 +48,13 @@ function buildNavItems(
       label: "Course",
       href: `/courses/${slug}`,
       icon: BookOpen,
+    },
+    {
+      id: "play",
+      label: "Play",
+      href: "/play",
+      icon: Gamepad2,
+      locked: playLocked,
     },
     {
       id: "dashboard",
@@ -73,7 +84,8 @@ export function LearningPathLeftRail({
   displayName,
   avatarUrl,
 }: LearningPathLeftRailProps) {
-  const items = buildNavItems(slug, isAuthenticated, isAdmin)
+  const { unlocked, isLoading } = usePlayAccess()
+  const items = buildNavItems(slug, isAuthenticated, isAdmin, !unlocked && !isLoading)
   const initial = (displayName || "G").trim().charAt(0).toUpperCase() || "G"
 
   return (
@@ -88,7 +100,7 @@ export function LearningPathLeftRail({
           aria-label="ArchTipsBox Home"
         >
           <img
-            src={getMediaUrl("/projects/Tipsbox logo png.png")}
+            src="/projects/Tipsbox%20logo%20png.png"
             alt="ArchTipsBox"
             className="h-11 w-auto object-contain"
           />
@@ -110,6 +122,12 @@ export function LearningPathLeftRail({
               >
                 <Icon className={`size-5 shrink-0 ${item.active ? "text-[#9ACD32]" : ""}`} aria-hidden="true" />
                 <span>{item.label}</span>
+                {item.locked && (
+                  <>
+                    <Lock className="ml-auto size-4 shrink-0" aria-hidden="true" />
+                    <span className="sr-only">(locked until you finish a chapter)</span>
+                  </>
+                )}
               </Link>
             )
           })}
@@ -160,14 +178,15 @@ export function LearningPathMobileBottomNav({
   isAuthenticated,
   isAdmin,
 }: Pick<LearningPathLeftRailProps, "slug" | "isAuthenticated" | "isAdmin">) {
-  const items = buildNavItems(slug, isAuthenticated, isAdmin)
+  const { unlocked, isLoading } = usePlayAccess()
+  const items = buildNavItems(slug, isAuthenticated, isAdmin, !unlocked && !isLoading)
 
   return (
     <nav
       aria-label="Mobile course navigation"
       className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#090612]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {items.map((item) => {
           const Icon = item.icon
           return (
@@ -179,8 +198,13 @@ export function LearningPathMobileBottomNav({
                 item.active ? "text-[#9ACD32]" : "text-zinc-400 hover:text-white"
               }`}
             >
-              <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+              {item.locked ? (
+                <Lock className="w-5 h-5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+              )}
               <span className="truncate max-w-full">{item.label}</span>
+              {item.locked && <span className="sr-only">(locked until you finish a chapter)</span>}
             </Link>
           )
         })}

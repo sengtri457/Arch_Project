@@ -6,8 +6,7 @@ import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
 import { useAuth } from "@/components/auth-provider"
 import { Button } from "@/components/ui/button"
-import { Navigation } from "@/components/navigation"
-import { Footer } from "@/components/footer"
+import { AdminShell } from "@/components/admin/admin-shell"
 import { ArrowLeft, Plus, Trash2, Upload, Loader2, Video, FileText, Image as ImageIcon, Save, CheckCircle2, RefreshCw, Sparkles, FolderTree } from "lucide-react"
 import { getMediaUrl } from "@/lib/utils"
 import { getLessonCoverImage } from "@/lib/courses-data"
@@ -15,8 +14,8 @@ import Swal from "sweetalert2"
 
 const MySwal = Swal.mixin({
   customClass: {
-    confirmButton: 'bg-primary text-black font-bold px-6 py-2 rounded-xl mx-2',
-    cancelButton: 'bg-zinc-800 text-white font-bold px-6 py-2 rounded-xl mx-2'
+    confirmButton: 'bg-primary text-black font-bold px-6 py-2 rounded-[6px] mx-2',
+    cancelButton: 'bg-zinc-800 text-white font-bold px-6 py-2 rounded-[6px] mx-2'
   },
   buttonsStyling: false
 })
@@ -127,7 +126,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
           supabase
             .from('courses')
             .select('title, slug')
-            .or(`id.eq.${courseId},slug.eq.${courseId},course_id.eq.${courseId}`)
+            .eq(/^[0-9a-f-]{36}$/i.test(courseId) ? "course_id" : "slug", courseId)
             .maybeSingle(),
           fetch(`/api/admin/lessons?courseId=${encodeURIComponent(courseId)}`)
             .then(r => r.ok ? r.json() : null)
@@ -504,10 +503,8 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
-      <Navigation />
-
-      <main className="flex-grow pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-5xl w-full mx-auto space-y-8">
+    <AdminShell active="courses" narrow>
+      <div className="space-y-8">
         {/* Top Header & Breadcrumbs */}
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
@@ -520,7 +517,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
             <span className="text-white font-medium">{isEditing ? "Edit Lesson" : "Add Lesson"}</span>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-850 pb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white flex items-center gap-3">
                 <Video className="w-7 h-7 text-[#9ACD32]" />
@@ -533,7 +530,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
 
             <div className="flex items-center gap-3">
               <Link href={`/admin/courses/${courseId}/edit`}>
-                <Button variant="ghost" className="text-zinc-400 hover:text-white border border-zinc-800 text-xs rounded-xl px-4">
+                <Button variant="ghost" className="text-zinc-400 hover:text-white border border-white/10 text-xs rounded-[6px] px-4">
                   <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to Syllabus
                 </Button>
               </Link>
@@ -543,7 +540,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                   variant="ghost"
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="text-red-400 hover:text-red-300 hover:bg-red-500/10 border border-red-500/20 text-xs rounded-xl px-4"
+                  className="text-red-400 hover:text-red-300 hover:bg-red-500/10 border border-red-500/20 text-xs rounded-[6px] px-4"
                 >
                   {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4 mr-1.5" />}
                   Delete
@@ -556,26 +553,26 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
         {/* Editor Form */}
         <form onSubmit={handleSave} className="space-y-8">
           {/* Card 1: Primary Details */}
-          <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-6 space-y-6">
-            <h2 className="text-base font-bold text-white flex items-center gap-2 border-b border-zinc-850 pb-3">
+          <div className="bg-[#090612] border border-white/10 rounded-[6px] p-6 space-y-6">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 border-b border-white/10 pb-3">
               <FileText className="w-4 h-4 text-[#9ACD32]" /> General Information
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="md:col-span-2">
-                <label className="block text-xs font-bold text-zinc-400 uppercase mb-2">Lesson Title *</label>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Lesson Title *</label>
                 <input
                   type="text"
                   required
                   value={lessonForm.title}
                   onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
+                  className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
                   placeholder="e.g. 01. Introduction to Architectural Lighting & Render Setup"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-zinc-400 uppercase mb-2">Sequence Order Index *</label>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Sequence Order Index *</label>
                 <div className="flex gap-2">
                   <input
                     type="number"
@@ -583,17 +580,17 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                     min={1}
                     value={lessonForm.index}
                     onChange={(e) => setLessonForm({ ...lessonForm, index: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white font-mono focus:outline-none focus:border-[#9ACD32]"
+                    className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
                     placeholder="1"
                   />
                   {!isEditing && (
                     <button
                       type="button"
                       onClick={() => setLessonForm({ ...lessonForm, index: "1" })}
-                      className={`px-3 py-1 text-[11px] rounded-xl border font-mono transition-colors shrink-0 cursor-pointer ${
+                      className={`px-3 py-1 text-xs rounded-[6px] border transition-colors shrink-0 cursor-pointer ${
                         lessonForm.index === "1"
                           ? "bg-[#9ACD32] text-black border-[#9ACD32] font-bold"
-                          : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                          : "bg-[#171223] text-zinc-400 border-white/10 hover:text-white"
                       }`}
                       title="Place at the very beginning of the syllabus"
                     >
@@ -601,16 +598,16 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-zinc-500 mt-1">
+                <p className="text-xs text-zinc-400 mt-1">
                   Position in syllabus. Lessons shift automatically if inserted before existing ones.
                 </p>
               </div>
 
               <div className="md:col-span-3">
-                <label className="block text-xs font-bold text-zinc-400 uppercase mb-2 flex items-center justify-between">
+                <label className="block text-sm font-medium text-zinc-300 mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5"><FolderTree className="w-3.5 h-3.5 text-[#9ACD32]" /> Assigned Chapter / Module</span>
                   {lessonForm.module_id && (
-                    <span className="text-[10px] text-zinc-500 font-normal">Saves with this lesson</span>
+                    <span className="text-xs text-zinc-400 font-normal">Saves with this lesson</span>
                   )}
                 </label>
                 <select
@@ -636,7 +633,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                       return updated
                     })
                   }}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
+                  className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#9ACD32]"
                 >
                   <option value="">(No Module - Standalone Lesson)</option>
                   {courseModules.map((mod) => {
@@ -648,7 +645,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                     )
                   })}
                 </select>
-                <p className="text-[11px] text-zinc-500 mt-1">
+                <p className="text-xs text-zinc-400 mt-1">
                   Assign this lesson to a chapter. Prevents unassigning or losing chapter connection.
                 </p>
               </div>
@@ -656,18 +653,18 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
           </div>
 
           {/* Card 2: Video Provider & Player Config */}
-          <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-6 space-y-6">
-            <h2 className="text-base font-bold text-white flex items-center gap-2 border-b border-zinc-850 pb-3">
+          <div className="bg-[#090612] border border-white/10 rounded-[6px] p-6 space-y-6">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 border-b border-white/10 pb-3">
               <Video className="w-4 h-4 text-blue-400" /> Video Provider & Playback
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div>
-                <label className="block text-xs font-bold text-zinc-400 uppercase mb-2">Video Provider</label>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Video Provider</label>
                 <select
                   value={lessonForm.source}
                   onChange={(e) => setLessonForm(prev => ({ ...prev, source: e.target.value }))}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-400"
+                  className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-400"
                 >
                   <option value="direct">Direct MP4 / CDN Link</option>
                   <option value="bunny">Bunny Stream (video GUID)</option>
@@ -678,7 +675,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
               <div className="md:col-span-2">
                 {lessonForm.source === 'bunny' ? (
                   <>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-2">Bunny Video GUID *</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-2">Bunny Video GUID *</label>
                     <input
                       type="text"
                       required
@@ -689,16 +686,16 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                           handleAutoDetectDuration()
                         }
                       }}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white font-mono focus:outline-none focus:border-blue-400"
+                      className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-400"
                       placeholder="e.g. 9f8c7e6d-1a2b-3c4d-5e6f-7a8b9c0d1e2f"
                     />
-                    <p className="text-[11px] text-zinc-500 mt-1">
+                    <p className="text-xs text-zinc-400 mt-1">
                       Bunny Stream library GUID or embed link. Playback is token-signed server side automatically.
                     </p>
                   </>
                 ) : lessonForm.source === 'youtube' ? (
                   <>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-2">YouTube Video URL or ID *</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-2">YouTube Video URL or ID *</label>
                     <input
                       type="text"
                       required
@@ -709,16 +706,16 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                           handleAutoDetectDuration()
                         }
                       }}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white font-mono focus:outline-none focus:border-blue-400"
+                      className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-400"
                       placeholder="https://youtu.be/oXVAdtZPp3U"
                     />
-                    <p className="text-[11px] text-zinc-500 mt-1">
+                    <p className="text-xs text-zinc-400 mt-1">
                       YouTube video link (e.g. https://youtu.be/... or 11-char ID). Auto-Sync queries real duration via YouTube API.
                     </p>
                   </>
                 ) : (
                   <>
-                    <label className="block text-xs font-bold text-zinc-400 uppercase mb-2">Video MP4 URL *</label>
+                    <label className="block text-sm font-medium text-zinc-300 mb-2">Video MP4 URL *</label>
                     <input
                       type="text"
                       required
@@ -729,10 +726,10 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                           handleAutoDetectDuration()
                         }
                       }}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white font-mono focus:outline-none focus:border-blue-400"
+                      className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-400"
                       placeholder="https://your-cdn.com/videos/lesson-01.mp4"
                     />
-                    <p className="text-[11px] text-zinc-500 mt-1">
+                    <p className="text-xs text-zinc-400 mt-1">
                       Must be a direct .mp4 video URL for browser HTML5 streaming, or YouTube URL.
                     </p>
                   </>
@@ -741,12 +738,12 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
 
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="block text-xs font-bold text-zinc-400 uppercase">Duration (Seconds)</label>
+                  <label className="block text-sm font-medium text-zinc-300">Duration (Seconds)</label>
                   <button
                     type="button"
                     onClick={() => handleAutoDetectDuration()}
                     disabled={isDetectingDuration || !lessonForm.video_url.trim()}
-                    className="text-[11px] text-blue-400 hover:text-blue-300 flex items-center gap-1 disabled:opacity-40 transition-colors"
+                    className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 disabled:opacity-40 transition-colors"
                     title="Auto-detect duration from video file, YouTube, or Bunny Stream"
                   >
                     <RefreshCw className={`w-3 h-3 ${isDetectingDuration ? 'animate-spin' : ''}`} />
@@ -758,10 +755,10 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                   required
                   value={lessonForm.duration}
                   onChange={(e) => setLessonForm({ ...lessonForm, duration: e.target.value })}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white font-mono focus:outline-none focus:border-blue-400"
+                  className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-400"
                   placeholder="600"
                 />
-                <p className="text-[11px] text-zinc-500 mt-1">
+                <p className="text-xs text-zinc-400 mt-1">
                   ~{Math.round((parseInt(lessonForm.duration) || 0) / 60)} minutes total ({lessonForm.duration || 0} seconds).
                 </p>
               </div>
@@ -772,11 +769,11 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                     type="checkbox"
                     checked={lessonForm.is_preview}
                     onChange={(e) => setLessonForm({ ...lessonForm, is_preview: e.target.checked })}
-                    className="w-5 h-5 rounded border-zinc-700 text-[#9ACD32] focus:ring-[#9ACD32] bg-zinc-900"
+                    className="w-5 h-5 rounded border-white/15 text-[#9ACD32] focus:ring-[#9ACD32] bg-[#171223]"
                   />
                   <div>
                     <span className="text-sm font-semibold text-white">Allow Free Trial Preview</span>
-                    <p className="text-xs text-zinc-500">Enable non-subscribed visitors to preview this lesson.</p>
+                    <p className="text-xs text-zinc-400">Enable non-subscribed visitors to preview this lesson.</p>
                   </div>
                 </label>
               </div>
@@ -784,8 +781,8 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
           </div>
 
           {/* Card 3: Lesson Thumbnail / Cover Image */}
-          <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-6 space-y-6">
-            <div className="flex items-center justify-between border-b border-zinc-850 pb-3">
+          <div className="bg-[#090612] border border-white/10 rounded-[6px] p-6 space-y-6">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 text-purple-400" /> Module Cover Image (Thumbnail)
               </h2>
@@ -802,7 +799,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                         setIsCustomThumbnail(false)
                         setLessonForm(prev => ({ ...prev, thumbnail_url: modCover }))
                       }}
-                      className="text-xs text-purple-300 hover:text-white border border-purple-500/30 hover:bg-purple-500/10 rounded-xl px-3 py-1.5 h-auto flex items-center gap-1.5"
+                      className="text-xs text-purple-300 hover:text-white border border-purple-500/30 hover:bg-purple-500/10 rounded-[6px] px-3 py-1.5 h-auto flex items-center gap-1.5"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-purple-400" />
                       Use Chapter Cover
@@ -822,7 +819,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                     setIsCustomThumbnail(true)
                     setLessonForm(prev => ({ ...prev, thumbnail_url: e.target.value }))
                   }}
-                  className="flex-grow bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-purple-400"
+                  className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-4 py-3 text-xs sm:text-sm text-white focus:outline-none focus:border-purple-400"
                   placeholder="Image URL or upload file directly..."
                 />
                 <input
@@ -835,7 +832,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                 />
                 <label
                   htmlFor="page-lesson-thumbnail-file"
-                  className={`bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-5 py-3 rounded-xl flex items-center justify-center cursor-pointer transition-colors border border-zinc-750 shrink-0 ${uploadingThumbnail ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`bg-white/[0.06] hover:bg-white/10 text-white text-xs font-semibold px-5 py-3 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-zinc-750 shrink-0 ${uploadingThumbnail ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   {uploadingThumbnail ? (
                     <>
@@ -850,15 +847,15 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
               </div>
 
               {lessonForm.thumbnail_url && (
-                <div className="flex items-center gap-4 p-3 bg-zinc-900/60 rounded-xl border border-zinc-800">
-                  <div className="w-36 aspect-video rounded-lg overflow-hidden border border-zinc-750 bg-zinc-950 shrink-0">
+                <div className="flex items-center gap-4 p-3 bg-[#171223]/60 rounded-[6px] border border-white/10">
+                  <div className="w-36 aspect-video rounded-[6px] overflow-hidden border border-zinc-750 bg-[#090612] shrink-0">
                     <img src={getMediaUrl(lessonForm.thumbnail_url)} alt="Thumbnail Preview" className="w-full h-full object-cover" />
                   </div>
                   <div className="text-xs space-y-1">
                     <p className="font-semibold text-white flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Thumbnail Ready
                     </p>
-                    <p className="text-zinc-500 break-all font-mono text-[11px]">{lessonForm.thumbnail_url}</p>
+                    <p className="text-zinc-400 break-all text-xs">{lessonForm.thumbnail_url}</p>
                   </div>
                 </div>
               )}
@@ -866,15 +863,15 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
           </div>
 
           {/* Card 4: Attachments & Google Drive Links */}
-          <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-6 space-y-6">
-            <div className="flex items-center justify-between border-b border-zinc-850 pb-3">
+          <div className="bg-[#090612] border border-white/10 rounded-[6px] p-6 space-y-6">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <FileText className="w-4 h-4 text-emerald-400" /> Lesson Resources & Google Drive Links
               </h2>
               <button
                 type="button"
                 onClick={() => setResourceItems(prev => [...prev, { url: "", desc: "" }])}
-                className="text-xs text-[#9ACD32] hover:underline flex items-center gap-1.5 font-semibold bg-[#9ACD32]/10 px-3 py-1.5 rounded-lg border border-[#9ACD32]/20"
+                className="text-xs text-[#9ACD32] hover:underline flex items-center gap-1.5 font-semibold bg-[#9ACD32]/10 px-3 py-1.5 rounded-[6px] border border-[#9ACD32]/20"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Resource Link
               </button>
@@ -886,9 +883,9 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                 const isTelegram = resItem.url.includes('t.me') || resItem.url.includes('telegram')
 
                 return (
-                  <div key={rIdx} className="p-4 bg-zinc-900/80 rounded-xl border border-zinc-800 space-y-3 relative">
+                  <div key={rIdx} className="p-4 bg-[#171223]/80 rounded-[6px] border border-white/10 space-y-3 relative">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-zinc-400 uppercase font-mono flex items-center gap-2">
+                      <span className="text-xs font-bold text-zinc-400 flex items-center gap-2">
                         Attachment #{rIdx + 1}
                         {isDrive && <span className="text-blue-400 font-semibold flex items-center gap-1">&bull; Google Drive</span>}
                         {isTelegram && <span className="text-[#229ED9] font-semibold flex items-center gap-1">&bull; Telegram</span>}
@@ -914,7 +911,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                             copy[rIdx].url = e.target.value
                             setResourceItems(copy)
                           }}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-400 font-mono"
+                          className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
                           placeholder="Link: https://drive.google.com/drive/folders/... or file URL"
                         />
                         {rIdx === 0 && (
@@ -928,7 +925,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                             />
                             <label
                               htmlFor="page-lesson-asset-file"
-                              className={`bg-zinc-800 hover:bg-zinc-750 text-white text-xs font-semibold px-3 py-2 rounded-xl flex items-center justify-center cursor-pointer transition-colors border border-zinc-750 shrink-0 ${uploadingAsset ? 'opacity-50 cursor-not-allowed' : ''}`}
+                              className={`bg-zinc-800 hover:bg-zinc-750 text-white text-xs font-semibold px-3 py-2 rounded-[6px] flex items-center justify-center cursor-pointer transition-colors border border-zinc-750 shrink-0 ${uploadingAsset ? 'opacity-50 cursor-not-allowed' : ''}`}
                             >
                               {uploadingAsset ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                             </label>
@@ -945,7 +942,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
                             copy[rIdx].desc = e.target.value
                             setResourceItems(copy)
                           }}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
+                          className="w-full bg-[#090612] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
                           placeholder="Material Name / Description (e.g. 3D Scene File, HDRI Pack)"
                         />
                       </div>
@@ -957,7 +954,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
           </div>
 
           {/* Form Actions Footer */}
-          <div className="flex items-center justify-end gap-4 border-t border-zinc-850 pt-6">
+          <div className="flex items-center justify-end gap-4 border-t border-white/10 pt-6">
             <Link href={`/admin/courses/${courseId}/edit`}>
               <Button type="button" variant="ghost" className="text-zinc-400 hover:text-white text-sm px-6">
                 Cancel
@@ -966,7 +963,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
             <Button
               type="submit"
               disabled={saving}
-              className="bg-[#9ACD32] hover:bg-[#8ab82d] text-black font-bold text-sm px-8 py-3 rounded-xl shadow-lg transition-all"
+              className="bg-[#9ACD32] hover:bg-[#8ab82d] text-black font-bold text-sm px-8 py-3 rounded-[6px] shadow-lg transition-all"
             >
               {saving ? (
                 <>
@@ -980,9 +977,7 @@ export default function LessonEditorForm({ courseId, lessonId }: LessonEditorFor
             </Button>
           </div>
         </form>
-      </main>
-
-      <Footer />
-    </div>
+      </div>
+    </AdminShell>
   )
 }

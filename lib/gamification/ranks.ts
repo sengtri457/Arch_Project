@@ -43,7 +43,7 @@ export function computeRankProgress(rawXp: number): RankProgress {
   }
 }
 
-function toDayKey(date: Date, timeZone: string): string {
+export function toDayKey(date: Date, timeZone: string = 'Asia/Phnom_Penh'): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
@@ -55,6 +55,12 @@ function toDayKey(date: Date, timeZone: string): string {
 function dayKeyToEpochDay(dayKey: string): number {
   const [y, m, d] = dayKey.split('-').map(Number)
   return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)
+}
+
+/** The separate days found in a list of timestamps, in the order given. */
+export function listActiveDays(timestamps: string[]): string[] {
+  const dates = timestamps.map((ts) => new Date(ts)).filter((d) => !Number.isNaN(d.getTime()))
+  return Array.from(new Set(dates.map((d) => toDayKey(d))))
 }
 
 export function computeDailyStreak(

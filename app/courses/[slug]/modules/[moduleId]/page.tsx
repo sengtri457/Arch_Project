@@ -17,6 +17,8 @@ import { LessonResourceDrawer } from "@/components/lesson-resource-drawer"
 import { ChapterQuizCard } from "@/components/gamification/ChapterQuizCard"
 import { StageQuestBar, resolveRequiredChapterHref } from "@/components/gamification/StageQuestBar"
 import { UnlockCelebrationBanner } from "@/components/gamification/UnlockCelebrationBanner"
+import { motion, useReducedMotion } from "framer-motion"
+import { SMOOTH_EASE } from "@/components/reveal"
 import { Button } from "@/components/ui/button"
 import { getMediaUrl } from "@/lib/utils"
 import {
@@ -108,6 +110,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export default function SpecificModuleClassroomPage({ params }: PageProps) {
   const { slug, moduleId } = use(params)
   const { user, profile, loading } = useAuth()
+  const reduceMotion = useReducedMotion()
   const router = useRouter()
   const queryClient = useQueryClient()
   const supabase = createClient()
@@ -436,7 +439,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
               <Lock className="w-8 h-8" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white">Course Locked</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Course Locked</h1>
               <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
                 Purchase this course or subscribe to unlock module lessons, downloads, and quizzes.
               </p>
@@ -468,7 +471,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
   const renderPlayer = () => {
     if (loadingVideo || loadingModules) {
       return (
-        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-850 flex flex-col items-center justify-center gap-3">
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-white/10 flex flex-col items-center justify-center gap-3">
           <img
             src={getMediaUrl(currentCoverUrl)}
             alt=""
@@ -587,7 +590,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
     if (embedUrl) {
       return (
         <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden border border-zinc-800">
-          <div className="absolute top-3 right-3 z-20 pointer-events-none select-none text-white/20 text-xs font-mono bg-black/40 px-2.5 py-1 rounded">
+          <div className="absolute top-3 right-3 z-20 pointer-events-none select-none text-white/20 text-xs bg-black/40 px-2.5 py-1 rounded">
             {user?.email || "student"}
           </div>
           <iframe
@@ -614,7 +617,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
     }
 
     return (
-      <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-zinc-850 flex flex-col items-center justify-center p-6 text-center">
+      <div className="aspect-video w-full bg-black rounded-xl overflow-hidden relative border border-white/10 flex flex-col items-center justify-center p-6 text-center">
         <img
           src={getMediaUrl(currentCoverUrl)}
           alt=""
@@ -653,23 +656,17 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
 
       <div className="flex-grow w-full mx-auto px-4 sm:px-6 lg:px-10 py-16 md:py-24 max-w-[1700px] relative z-10">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-          <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm">
             <Link
               href={`/courses/${slug}/modules`}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#9ACD32]/40 bg-[#9ACD32]/10 text-[#9ACD32] hover:bg-[#9ACD32] hover:text-[#0A0E04] text-xs font-bold transition-colors cursor-pointer"
+              className="group inline-flex min-h-11 items-center gap-2 font-medium text-zinc-300 transition-colors hover:text-white"
             >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-1 motion-reduce:transition-none" aria-hidden="true" />
               Learning Path
             </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-600" aria-hidden="true" />
-            <Link href={`/courses/${slug}/modules`} className="text-zinc-400 hover:text-white transition-colors">
-              {course?.title || "Course"}
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-600" aria-hidden="true" />
-            <span className="font-semibold text-[#9ACD32]">
-              {activeModuleOwner?.module_number || `Module ${String(activeModuleOwner?.order_index || 1).padStart(2, "0")}`}: {activeModuleOwner?.title}
-            </span>
-          </div>
+            <ChevronRight className="size-4 text-zinc-600" aria-hidden="true" />
+            <span aria-current="page" className="text-zinc-400">{activeModuleOwner?.title}</span>
+          </nav>
 
           {existingCert && (
             <Link href={`/certificates/${existingCert.certificate_id}`} target="_blank">
@@ -733,18 +730,20 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
               <StageQuestBar moduleStatus={activeModuleProgression} />
             )}
 
-            <div className="bg-zinc-900/30 border border-zinc-850 p-6 rounded-2xl space-y-4">
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#9ACD32]/10 text-[#9ACD32] border border-[#9ACD32]/20 font-mono">
-                    {activeModuleOwner?.module_number || `Module ${String(activeModuleOwner?.order_index || 1).padStart(2, "0")}`}
-                  </span>
-                  <span className="text-xs text-zinc-500">&bull;</span>
-                  <span className="text-xs text-zinc-400 font-medium">{course?.title}</span>
-                </div>
+            <div className="bg-zinc-950/70 border border-white/10 p-5 sm:p-7 rounded-2xl space-y-6">
+              <motion.div
+                key={activeLessonId || "lesson"}
+                initial={{ opacity: 0, y: reduceMotion ? 0 : 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: SMOOTH_EASE }}
+              >
+                <p className="mb-2 text-sm text-zinc-400">
+                  <span className="font-semibold text-primary">{activeModuleOwner?.module_number || `Module ${String(activeModuleOwner?.order_index || 1).padStart(2, "0")}`}</span>
+                  {course?.title ? ` in ${course.title}` : ""}
+                </p>
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <h1 className="text-2xl font-bold text-white">
+                  <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
                     {currentLesson?.title || "Module Lesson"}
                   </h1>
                   {currentLesson && canViewLessonBody && (
@@ -752,7 +751,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                       type="button"
                       onClick={handleToggleComplete}
                       disabled={isTogglingComplete}
-                      className={`inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 border cursor-pointer disabled:cursor-not-allowed ${
+                      className={`inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2 rounded-xl text-sm font-semibold transition duration-200 active:scale-[0.97] shrink-0 border cursor-pointer disabled:cursor-not-allowed ${
                         isCurrentLessonCompleted
                           ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/40 hover:bg-[#9ACD32]/25"
                           : "bg-zinc-800/90 text-zinc-200 border-zinc-700 hover:bg-[#9ACD32] hover:text-black hover:border-[#9ACD32]"
@@ -765,19 +764,19 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                       ) : (
                         <Circle className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
-                      <span>{isCurrentLessonCompleted ? "Lesson Completed" : "Mark as Completed"}</span>
+                      <span>{isCurrentLessonCompleted ? "Completed" : "Mark as complete"}</span>
                     </button>
                   )}
                 </div>
-                <p className="text-zinc-400 text-sm mt-2 leading-relaxed">
+                <p className="mt-3 max-w-[70ch] text-base leading-relaxed text-zinc-300">
                   {currentLesson?.description ||
                     activeModuleOwner?.description ||
                     "Welcome to this module lesson. Learn the core visualization concepts, lighting setups, and material techniques."}
                 </p>
-              </div>
+              </motion.div>
 
               {!canViewLessonBody ? (
-                <div className="border-t border-zinc-850 pt-5">
+                <div className="border-t border-white/10 pt-5">
                   <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800 flex items-start gap-3 text-xs text-zinc-300">
                     <Lock className="w-4 h-4 text-[#9ACD32] shrink-0 mt-0.5" aria-hidden="true" />
                     <p>
@@ -796,11 +795,11 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                     lessonTitle={currentLesson?.title || activeModuleOwner?.title}
                   />
 
-                  <div id="module-exercise-section" className="scroll-mt-24 border-t border-zinc-850 pt-5 space-y-4">
+                  <div id="module-exercise-section" className="scroll-mt-24 border-t border-white/10 pt-5 space-y-4">
                     <div className="flex items-center gap-2">
                       <Send className="w-4 h-4 text-[#9ACD32]" aria-hidden="true" />
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300">
-                        Submit Homework Exercise
+                      <h3 className="text-base font-semibold text-white">
+                        Submit your exercise
                       </h3>
                     </div>
 
@@ -810,13 +809,13 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                           <CheckCircle className="w-5 h-5 text-green-400" aria-hidden="true" />
                           Assignment Reviewed &amp; Graded
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-950 p-3.5 rounded-lg border border-zinc-850/40 text-center">
-                          <div className="col-span-1 border-b sm:border-b-0 sm:border-r border-zinc-850/40 pb-2 sm:pb-0">
-                            <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Score</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-950 p-3.5 rounded-lg border border-white/10 text-center">
+                          <div className="col-span-1 border-b sm:border-b-0 sm:border-r border-white/10 pb-2 sm:pb-0">
+                            <p className="text-xs text-zinc-500 font-bold">Score</p>
                             <p className="text-xl font-bold text-[#9ACD32] mt-1">{submissionScore} / 100</p>
                           </div>
                           <div className="col-span-1 sm:col-span-2 text-left sm:pl-3 flex flex-col justify-center">
-                            <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Instructor Feedback</p>
+                            <p className="text-xs text-zinc-500 font-bold">Instructor Feedback</p>
                             <p className="text-xs text-zinc-300 italic mt-1 leading-relaxed">
                               &ldquo;{submissionFeedback || "Great job!"}&rdquo;
                             </p>
@@ -844,7 +843,7 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
                     ) : null}
 
                     {(submissionStatus === null || submissionStatus === "revision_requested") && (
-                      <form onSubmit={handleSubmission} className="space-y-3 bg-zinc-950/60 p-4 rounded-xl border border-zinc-850">
+                      <form onSubmit={handleSubmission} className="space-y-3 bg-zinc-950/60 p-4 rounded-xl border border-white/10">
                         <div>
                           <label htmlFor="module-submission-url" className="block text-xs font-semibold text-zinc-400 mb-1">
                             Render Image URL / Portfolio Link
@@ -906,13 +905,11 @@ export default function SpecificModuleClassroomPage({ params }: PageProps) {
             </div>
 
             {activeLessonId && (
-              <div className="bg-zinc-900/30 border border-zinc-850 p-6 rounded-2xl">
-                <LessonComments lessonId={activeLessonId} />
-              </div>
+              <LessonComments lessonId={activeLessonId} />
             )}
           </div>
 
-          <div className="lg:col-span-1 space-y-4 sticky top-24">
+          <div className="lg:col-span-1">
             <CourseModulesAccordionSidebar
               modules={candidateModules}
               currentLessonId={activeLessonId}

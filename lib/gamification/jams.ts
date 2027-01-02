@@ -30,6 +30,58 @@ export function formatTimeLeft(ms: number): string {
   return `${minutes}m`
 }
 
+export interface CurrentJam extends JamTimes {
+  jam_id: string
+  title: string
+  entry_count: number
+}
+
+export interface JamNotice {
+  jam: CurrentJam
+  phase: Exclude<JamPhase, "closed">
+  heading: string
+  time: string
+  button: string
+  href: string
+}
+
+/** What the Student Work page and dashboard say about jams: an open jam first, then a vote, then the next start. */
+export function getJamNotice(jams: CurrentJam[], now: number): JamNotice | null {
+  const find = (phase: JamPhase) => jams.find((jam) => getJamPhase(jam, now) === phase)
+
+  const live = find("live")
+  if (live) {
+    return {
+      jam: live,
+      phase: "live",
+      heading: `This week's jam: ${live.title}`,
+      time: `${formatTimeLeft(new Date(live.ends_at).getTime() - now)} left to submit`,
+      button: "Join the jam",
+      href: `/jams/${live.jam_id}`,
+    }
+  }
+  // A vote with no entries has nothing to show.
+  const voting = jams.find((jam) => jam.entry_count > 0 && getJamPhase(jam, now) === "voting")
+  if (voting) {
+    return {
+      jam: voting,
+      phase: "voting",
+      heading: `Vote for the best render: ${voting.title}`,
+      time: `${formatTimeLeft(votingEndsAt(voting) - now)} left to vote`,
+      button: "Vote now",
+      href: `/jams/${voting.jam_id}`,
+    }
+  }
+  const next = find("upcoming")
+  if (!next) return null
+  const date = new Date(next.starts_at).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "Asia/Phnom_Penh",
+  })
+  return { jam: next, phase: "upcoming", heading: `Next jam: ${next.title}`, time: `Starts ${date}`, button: "See jams", href: "/jams" }
+}
+
 /** Next Saturday 00:00 in Phnom Penh (UTC+7), the default weekend slot. */
 export function nextWeekendStart(now: number): Date {
   const offset = 7 * HOUR_MS

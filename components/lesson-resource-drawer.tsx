@@ -73,6 +73,13 @@ function getResourceIcon(type: ResourceFileType | string, url?: string) {
   }
 }
 
+/** "pdf" becomes "PDF" and "3d_model" becomes "3D model". */
+function formatFileType(type: string): string {
+  if (type.length <= 3) return type.toUpperCase()
+  const words = type.replace(/_/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1).replace(/^d /, 'D ')
+}
+
 function getResourceTypeBadge(type: ResourceFileType | string, url?: string) {
   if (isGoogleDriveUrl(url)) {
     return 'bg-blue-500/15 text-blue-400 border-blue-500/30 font-bold'
@@ -128,7 +135,7 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
     : 0
 
   return (
-    <div className="border-t border-zinc-850 pt-5 space-y-4">
+    <div className="border-t border-white/10 pt-5 space-y-4">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -142,19 +149,19 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
             )}
           </div>
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-200 flex items-center gap-2">
-              Lesson Attachments & Resources
+            <h3 className="text-base font-semibold text-white flex flex-wrap items-center gap-2">
+              Lesson files
               {isFallbackDrive ? (
-                <span className="text-[10px] lowercase font-normal bg-blue-500/15 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span className="text-xs font-normal bg-blue-500/15 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
                   <GoogleDriveIcon className="w-3 h-3" /> via Google Drive
                 </span>
               ) : isFallbackTelegram ? (
-                <span className="text-[10px] lowercase font-normal bg-[#229ED9]/15 text-[#229ED9] border border-[#229ED9]/30 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-normal bg-[#229ED9]/15 text-[#229ED9] border border-[#229ED9]/30 px-2 py-0.5 rounded-full">
                   via Telegram
                 </span>
               ) : null}
             </h3>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-xs text-zinc-500">
               {isFallbackDrive
                 ? "Access project materials, 3D assets, and practice files directly on Google Drive."
                 : isFallbackTelegram 
@@ -166,7 +173,7 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
         </div>
 
         {(parsedFallbackItems.length > 1 || (hasResourcesList && totalSizeMB > 0)) && (
-          <span className="text-[10px] text-zinc-400 font-mono bg-zinc-900 border border-zinc-800 px-2.5 py-1 rounded-md self-start sm:self-auto">
+          <span className="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-2.5 py-1 rounded-md self-start sm:self-auto">
             {parsedFallbackItems.length + (hasResourcesList ? resources.length : 0)} Attachment{parsedFallbackItems.length + (hasResourcesList ? resources.length : 0) > 1 ? 's' : ''}
           </span>
         )}
@@ -182,7 +189,7 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
           return (
             <div 
               key={item.id || fIdx} 
-              className={`p-4 bg-zinc-900/60 border ${isItemDrive ? 'border-blue-500/40 bg-blue-500/5 hover:border-blue-400' : isItemTelegram ? 'border-[#229ED9]/40 bg-[#229ED9]/5 hover:border-[#229ED9]' : 'border-zinc-850 hover:border-[#9ACD32]/40'} rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 group transition-all`}
+              className={`p-4 bg-zinc-900/60 border ${isItemDrive ? 'border-blue-500/40 bg-blue-500/5 hover:border-blue-400' : isItemTelegram ? 'border-[#229ED9]/40 bg-[#229ED9]/5 hover:border-[#229ED9]' : 'border-white/10 hover:border-[#9ACD32]/40'} rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 group transition-all`}
             >
               <div className="flex items-center gap-3 truncate pr-3">
                 <div className={`w-11 h-11 rounded-xl ${isItemDrive ? 'bg-blue-500/10 border-blue-500/30' : isItemTelegram ? 'bg-[#229ED9]/15 border-[#229ED9]/30' : 'bg-zinc-950 border-zinc-800'} border flex items-center justify-center shrink-0`}>
@@ -205,16 +212,16 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
                       }
                     </h4>
                     {isItemDrive ? (
-                      <span className="text-[9px] uppercase font-mono font-bold px-2 py-0.5 rounded border bg-blue-500/15 text-blue-400 border-blue-500/30">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded border bg-blue-500/15 text-blue-400 border-blue-500/30">
                         Google Drive
                       </span>
                     ) : isItemTelegram ? (
-                      <span className="text-[9px] uppercase font-mono font-bold px-2 py-0.5 rounded border bg-[#229ED9]/15 text-[#229ED9] border-[#229ED9]/30">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded border bg-[#229ED9]/15 text-[#229ED9] border-[#229ED9]/30">
                         Telegram
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-400 mt-0.5">
                     {item.desc
                       ? `Access & download materials for ${lessonTitle || "this lesson"}`
                       : isItemDrive
@@ -243,17 +250,17 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
                 {isItemDrive ? (
                   <>
                     <GoogleDriveIcon className="w-4 h-4" />
-                    <span>Open Google Drive</span>
+                    <span>Open Drive</span>
                   </>
                 ) : isItemTelegram ? (
                   <>
                     <Send className="w-4 h-4" />
-                    <span>Open Telegram Channel</span>
+                    <span>Open Telegram</span>
                   </>
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    <span>Download Attachment</span>
+                    <span>Download</span>
                   </>
                 )}
               </a>
@@ -267,7 +274,7 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
           return (
             <div 
               key={item.resource_id || idx}
-              className={`p-3.5 bg-zinc-900/50 border ${isItemTelegram ? 'border-[#229ED9]/30 hover:border-[#229ED9]' : 'border-zinc-850 hover:border-[#9ACD32]/40'} rounded-xl flex items-center justify-between group transition-all backdrop-blur-sm shadow-sm`}
+              className={`p-3.5 bg-zinc-900/50 border ${isItemTelegram ? 'border-[#229ED9]/30 hover:border-[#229ED9]' : 'border-white/10 hover:border-[#9ACD32]/40'} rounded-xl flex items-center justify-between group transition-all backdrop-blur-sm shadow-sm`}
             >
               <div className="flex items-center gap-3 truncate pr-3">
                 {/* File Type Icon Container */}
@@ -280,11 +287,11 @@ export function LessonResourceDrawer({ resources, fallbackUrl, lessonTitle }: Le
                     {item.title}
                   </h4>
                   <div className="flex items-center gap-2">
-                    <span className={`text-[9px] uppercase font-mono px-1.5 py-0.2 rounded border ${getResourceTypeBadge(item.file_type, item.download_url)}`}>
-                      {isItemTelegram ? 'TELEGRAM' : item.file_type}
+                    <span className={`text-xs px-1.5 py-0.2 rounded border ${getResourceTypeBadge(item.file_type, item.download_url)}`}>
+                      {isItemTelegram ? 'Telegram' : formatFileType(item.file_type)}
                     </span>
                     {item.file_size_mb > 0 && (
-                      <span className="text-[10px] text-zinc-500 font-mono">
+                      <span className="text-xs text-zinc-500">
                         {item.file_size_mb} MB
                       </span>
                     )}

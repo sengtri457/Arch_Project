@@ -1,6 +1,6 @@
 // Pages with their own fixed bars or a task the chat button would get in the way of:
-// admin, checkout, and everything inside the classroom (/courses/<slug>/...).
-const HIDDEN = [/^\/admin(\/|$)/, /^\/checkout(\/|$)/, /^\/courses\/[^/]+\/.+/]
+// admin, checkout, the student dashboard, and everything inside the classroom (/courses/<slug>/...).
+const HIDDEN = [/^\/admin(\/|$)/, /^\/checkout(\/|$)/, /^\/dashboard(\/|$)/, /^\/courses\/[^/]+\/.+/]
 
 export function isChatHidden(pathname: string): boolean {
   return HIDDEN.some((pattern) => pattern.test(pathname))

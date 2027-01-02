@@ -9,7 +9,7 @@ interface ChatBotProps {
   className?: string
 }
 
-/** The chat robot. Decoration only: the text beside it carries the meaning. */
+/** The chat mascot: a green builder with a hard hat. Decoration only: the text beside it carries the meaning. */
 export function ChatBot({ part = "full", size, className }: ChatBotProps) {
   return <Image src={part === "full" ? full : head} alt="" width={size} height={size} draggable={false} className={className} />
 }

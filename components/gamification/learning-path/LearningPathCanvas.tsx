@@ -142,7 +142,7 @@ function StageHeader({ unit }: { unit: LearningPathUnit }) {
     <div
       className={cn(
         ENTER,
-        "overflow-hidden rounded-2xl border bg-[#0e0a18] sm:flex",
+        "overflow-hidden rounded-[6px] border bg-[#0e0a18] sm:flex",
         isActive ? "border-[#9ACD32]/40" : "border-white/10"
       )}
     >

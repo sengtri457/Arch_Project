@@ -76,7 +76,7 @@ export function CourseModulesOverviewGrid({
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-                <span className="absolute top-3 left-3 text-xs uppercase font-bold tracking-wider px-2.5 py-1 rounded bg-[#9ACD32] text-black shadow-md font-mono">
+                <span className="absolute top-3 left-3 text-xs uppercase font-bold tracking-wider px-2.5 py-1 rounded bg-[#9ACD32] text-black shadow-md">
                   {moduleNum}
                 </span>
 
@@ -92,14 +92,14 @@ export function CourseModulesOverviewGrid({
                   </span>
                 ) : null}
 
-                <span className="absolute bottom-3 right-3 text-xs font-bold font-mono text-zinc-200 bg-black/70 px-2.5 py-1 rounded backdrop-blur-sm">
+                <span className="absolute bottom-3 right-3 text-xs font-bold text-zinc-200 bg-black/70 px-2.5 py-1 rounded backdrop-blur-sm">
                   {mod.duration_minutes || 0}m Total
                 </span>
               </div>
 
               <div className="p-6 flex-grow flex flex-col justify-between space-y-4">
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
                     <span>{mod.lessons?.length || 0} Lessons Included</span>
                     {mod.is_preview && (
                       <span className="text-blue-400 font-semibold">Includes Free Preview</span>

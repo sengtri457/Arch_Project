@@ -209,17 +209,17 @@ export function CourseShowcaseManager({
   }
 
   return (
-    <div className="md:col-span-2 border-t border-zinc-800 pt-8 space-y-4">
+    <div className="md:col-span-2 border-t border-white/10 pt-8 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-bold text-white uppercase tracking-wide flex items-center gap-2">
+          <h3 className="text-base font-bold text-white flex items-center gap-2">
             <Images className="w-4 h-4 text-[#9ACD32]" aria-hidden="true" />
             <span>What You&apos;ll Build (Showcase Projects)</span>
-            <span className="text-xs font-normal text-zinc-400 font-mono">
+            <span className="text-xs font-normal text-zinc-400">
               ({projects.length}/{MAX_SHOWCASE_PROJECTS})
             </span>
           </h3>
-          <p className="text-xs text-zinc-500 mt-0.5">
+          <p className="text-xs text-zinc-400 mt-0.5">
             Shown at the top of the course page and as the Final Goal card inside the Learning Path.
           </p>
         </div>
@@ -230,7 +230,7 @@ export function CourseShowcaseManager({
               type="button"
               onClick={() => void onSaveNow()}
               disabled={savingNow}
-              className="bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 font-semibold flex items-center gap-1.5 px-4 py-2 text-xs rounded-xl cursor-pointer min-h-[40px]"
+              className="bg-white/[0.06] hover:bg-white/10 text-white border border-white/15 font-semibold flex items-center gap-1.5 px-4 py-2 text-xs rounded-[6px] cursor-pointer min-h-[40px]"
             >
               {savingNow ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -244,7 +244,7 @@ export function CourseShowcaseManager({
             type="button"
             onClick={handleAddProject}
             disabled={projects.length >= MAX_SHOWCASE_PROJECTS}
-            className="bg-[#9ACD32]/10 hover:bg-[#9ACD32]/20 text-[#9ACD32] border border-[#9ACD32]/35 font-semibold flex items-center gap-1.5 px-4 py-2 text-xs rounded-xl cursor-pointer min-h-[40px]"
+            className="bg-[#9ACD32]/10 hover:bg-[#9ACD32]/20 text-[#9ACD32] border border-[#9ACD32]/35 font-semibold flex items-center gap-1.5 px-4 py-2 text-xs rounded-[6px] cursor-pointer min-h-[40px]"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             Add Showcase Project
@@ -255,7 +255,7 @@ export function CourseShowcaseManager({
       {uploadError && (
         <div
           role="alert"
-          className="rounded-xl border border-red-900/50 bg-red-950/30 px-4 py-2.5 text-xs text-red-200 flex items-center justify-between gap-2"
+          className="rounded-[6px] border border-red-900/50 bg-red-950/30 px-4 py-2.5 text-xs text-red-200 flex items-center justify-between gap-2"
         >
           <span>{uploadError}</span>
           <button
@@ -270,7 +270,7 @@ export function CourseShowcaseManager({
       )}
 
       {projects.length === 0 ? (
-        <div className="text-center py-8 border border-dashed border-zinc-800 rounded-2xl text-xs text-zinc-500">
+        <div className="text-center py-8 border border-dashed border-white/10 rounded-[6px] text-xs text-zinc-400">
           No showcase projects added yet. The section stays hidden on the course page until you add at least one project.
         </div>
       ) : (
@@ -280,7 +280,7 @@ export function CourseShowcaseManager({
             return (
               <div
                 key={project.id}
-                className="rounded-2xl border border-zinc-800 bg-zinc-950/80 overflow-hidden"
+                className="rounded-[6px] border border-white/10 bg-[#090612]/80 overflow-hidden"
               >
                 <div className="flex items-center justify-between gap-3 p-4">
                   <button
@@ -288,7 +288,7 @@ export function CourseShowcaseManager({
                     onClick={() => setExpandedId(isExpanded ? null : project.id)}
                     className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    <div className="w-20 aspect-video rounded-lg overflow-hidden border border-zinc-800 bg-black shrink-0 flex items-center justify-center">
+                    <div className="w-20 aspect-video rounded-[6px] overflow-hidden border border-white/10 bg-black shrink-0 flex items-center justify-center">
                       {project.cover_image ? (
                         <img
                           src={getMediaUrl(project.cover_image)}
@@ -301,10 +301,10 @@ export function CourseShowcaseManager({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#9ACD32]/15 text-[#9ACD32] border border-[#9ACD32]/30">
+                        <span className="text-xs capitalize px-2 py-0.5 rounded bg-[#9ACD32]/15 text-[#9ACD32] border border-[#9ACD32]/30">
                           {project.category || "Project"}
                         </span>
-                        <span className="text-[10px] font-mono text-zinc-500">
+                        <span className="text-xs text-zinc-400">
                           {project.gallery_images.length} gallery · {project.skills.length} skills
                         </span>
                       </div>
@@ -320,7 +320,7 @@ export function CourseShowcaseManager({
                       onClick={() => handleMove(idx, -1)}
                       disabled={idx === 0}
                       aria-label="Move project up"
-                      className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                      className="p-2 rounded-[6px] text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowUp className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -329,7 +329,7 @@ export function CourseShowcaseManager({
                       onClick={() => handleMove(idx, 1)}
                       disabled={idx === projects.length - 1}
                       aria-label="Move project down"
-                      className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                      className="p-2 rounded-[6px] text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowDown className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -337,7 +337,7 @@ export function CourseShowcaseManager({
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : project.id)}
                       aria-label={isExpanded ? "Collapse project" : "Expand project"}
-                      className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+                      className="p-2 rounded-[6px] text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
                     >
                       {isExpanded ? (
                         <ChevronUp className="w-4 h-4" aria-hidden="true" />
@@ -349,7 +349,7 @@ export function CourseShowcaseManager({
                       type="button"
                       onClick={() => handleRemoveProject(project.id)}
                       aria-label="Remove showcase project"
-                      className="p-2 rounded-lg text-red-400 hover:text-red-300 hover:bg-red-950/30 cursor-pointer"
+                      className="p-2 rounded-[6px] text-red-400 hover:text-red-300 hover:bg-red-950/30 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -357,9 +357,9 @@ export function CourseShowcaseManager({
                 </div>
 
                 {isExpanded && (
-                  <div className="border-t border-zinc-800/80 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4 bg-zinc-950">
+                  <div className="border-t border-white/10 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#090612]">
                     <div>
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1.5">
+                      <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                         Project Title *
                       </label>
                       <input
@@ -367,12 +367,12 @@ export function CourseShowcaseManager({
                         value={project.title}
                         onChange={(e) => updateProject(project.id, { title: e.target.value })}
                         placeholder="e.g. Modern Tropical Villa Exterior"
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-600"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-600"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1.5">
+                      <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                         Scope / Deliverable
                       </label>
                       <input
@@ -380,12 +380,12 @@ export function CourseShowcaseManager({
                         value={project.scope || ""}
                         onChange={(e) => updateProject(project.id, { scope: e.target.value })}
                         placeholder="e.g. 5 Final 4K Renders + 30s Walkthrough"
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-600"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-600"
                       />
                     </div>
 
                     <div className="md:col-span-2 space-y-2">
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400">
+                      <label className="block text-sm font-medium text-zinc-300">
                         Category
                       </label>
                       <div className="flex flex-wrap gap-1.5">
@@ -394,10 +394,10 @@ export function CourseShowcaseManager({
                             key={cat}
                             type="button"
                             onClick={() => updateProject(project.id, { category: cat })}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                            className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold border cursor-pointer transition-colors ${
                               project.category === cat
                                 ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/45"
-                                : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                                : "bg-[#171223] text-zinc-400 border-white/10 hover:text-white"
                             }`}
                           >
                             {cat}
@@ -408,13 +408,13 @@ export function CourseShowcaseManager({
                           value={project.category}
                           onChange={(e) => updateProject(project.id, { category: e.target.value })}
                           placeholder="Custom..."
-                          className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1 text-[11px] text-white w-32 focus:outline-none focus:border-zinc-600"
+                          className="bg-[#171223] border border-white/10 rounded-[6px] px-2.5 py-1 text-xs text-white w-32 focus:outline-none focus:border-zinc-600"
                         />
                       </div>
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1.5">
+                      <label className="block text-sm font-medium text-zinc-300 mb-1.5">
                         Description * (min 10 chars)
                       </label>
                       <textarea
@@ -422,12 +422,12 @@ export function CourseShowcaseManager({
                         value={project.description}
                         onChange={(e) => updateProject(project.id, { description: e.target.value })}
                         placeholder="Describe what the student builds, lighting/material workflow, and final portfolio output..."
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-600 resize-none"
+                        className="w-full bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-zinc-600 resize-none"
                       />
                     </div>
 
                     <div className="md:col-span-2 space-y-2">
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400">
+                      <label className="block text-sm font-medium text-zinc-300">
                         Cover Image * (URL or Upload)
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2.5">
@@ -438,7 +438,7 @@ export function CourseShowcaseManager({
                             updateProject(project.id, { cover_image: e.target.value })
                           }
                           placeholder="https://... or /assets/..."
-                          className="flex-grow bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-600 font-mono"
+                          className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-600"
                         />
                         <div className="relative shrink-0">
                           <input
@@ -451,7 +451,7 @@ export function CourseShowcaseManager({
                           />
                           <label
                             htmlFor={`showcase-cover-${project.id}`}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-white cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-[6px] bg-white/[0.06] hover:bg-white/10 border border-white/15 text-xs font-semibold text-white cursor-pointer"
                           >
                             {uploadingCoverId === project.id ? (
                               <>
@@ -471,7 +471,7 @@ export function CourseShowcaseManager({
 
                     <div className="md:col-span-2 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="block text-[11px] font-bold uppercase text-zinc-400">
+                        <label className="block text-sm font-medium text-zinc-300">
                           Gallery Images ({project.gallery_images.length}/{MAX_SHOWCASE_GALLERY_IMAGES})
                         </label>
                         <div className="relative">
@@ -489,7 +489,7 @@ export function CourseShowcaseManager({
                           />
                           <label
                             htmlFor={`showcase-gallery-${project.id}`}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-semibold text-white cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-white/[0.06] hover:bg-white/10 border border-white/15 text-xs font-semibold text-white cursor-pointer"
                           >
                             {uploadingGalleryId === project.id ? (
                               <>
@@ -517,12 +517,12 @@ export function CourseShowcaseManager({
                             }))
                           }
                           placeholder="Paste gallery image URL and press Add..."
-                          className="flex-grow bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-600 font-mono"
+                          className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
                         />
                         <Button
                           type="button"
                           onClick={() => handleAddGalleryUrl(project)}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-white text-xs rounded-xl px-4 cursor-pointer"
+                          className="bg-white/[0.06] hover:bg-white/10 text-white text-xs rounded-[6px] px-4 cursor-pointer"
                         >
                           Add
                         </Button>
@@ -533,7 +533,7 @@ export function CourseShowcaseManager({
                           {project.gallery_images.map((gUrl, gIdx) => (
                             <div
                               key={`${project.id}-gal-${gIdx}`}
-                              className="relative w-24 aspect-video rounded-lg overflow-hidden border border-zinc-800 bg-black group"
+                              className="relative w-24 aspect-video rounded-[6px] overflow-hidden border border-white/10 bg-black group"
                             >
                               <img
                                 src={getMediaUrl(gUrl)}
@@ -550,7 +550,7 @@ export function CourseShowcaseManager({
                                   })
                                 }
                                 aria-label="Remove gallery image"
-                                className="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/80 text-white flex items-center justify-center hover:bg-red-600 cursor-pointer"
+                                className="absolute top-1 right-1 w-6 h-6 rounded-[6px] bg-black/80 text-white flex items-center justify-center hover:bg-red-600 cursor-pointer"
                               >
                                 <X className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -561,7 +561,7 @@ export function CourseShowcaseManager({
                     </div>
 
                     <div className="md:col-span-2 space-y-2">
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400">
+                      <label className="block text-sm font-medium text-zinc-300">
                         Skills You&apos;ll Build ({project.skills.length}/{MAX_SHOWCASE_SKILLS})
                       </label>
                       <div className="flex gap-2">
@@ -581,12 +581,12 @@ export function CourseShowcaseManager({
                             }
                           }}
                           placeholder="e.g. Daylight HDRI Lighting, Material Shaders..."
-                          className="flex-grow bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
+                          className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
                         />
                         <Button
                           type="button"
                           onClick={() => handleAddSkill(project)}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-white text-xs rounded-xl px-4 cursor-pointer"
+                          className="bg-white/[0.06] hover:bg-white/10 text-white text-xs rounded-[6px] px-4 cursor-pointer"
                         >
                           Add Skill
                         </Button>
@@ -596,7 +596,7 @@ export function CourseShowcaseManager({
                           {project.skills.map((skill) => (
                             <span
                               key={skill}
-                              className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-200"
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-[6px] bg-[#171223] border border-white/15 text-zinc-200"
                             >
                               {skill}
                               <button
@@ -618,7 +618,7 @@ export function CourseShowcaseManager({
                     </div>
 
                     <div className="md:col-span-2 space-y-2">
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400">
+                      <label className="block text-sm font-medium text-zinc-300">
                         Software Workflow ({project.software.length}/{MAX_SHOWCASE_SOFTWARE})
                       </label>
                       <div className="flex flex-wrap gap-1.5">
@@ -631,10 +631,10 @@ export function CourseShowcaseManager({
                               key={sw}
                               type="button"
                               onClick={() => handleToggleSoftware(project, sw)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold border cursor-pointer transition-colors ${
                                 active
                                   ? "bg-[#9ACD32]/15 text-[#9ACD32] border-[#9ACD32]/45"
-                                  : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                                  : "bg-[#171223] text-zinc-400 border-white/10 hover:text-white"
                               }`}
                             >
                               {sw}
@@ -659,12 +659,12 @@ export function CourseShowcaseManager({
                             }
                           }}
                           placeholder="Add custom software..."
-                          className="flex-grow bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
+                          className="flex-grow bg-[#171223] border border-white/10 rounded-[6px] px-3.5 py-2 text-xs text-white focus:outline-none focus:border-zinc-600"
                         />
                         <Button
                           type="button"
                           onClick={() => handleAddCustomSoftware(project)}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-white text-xs rounded-xl px-4 cursor-pointer"
+                          className="bg-white/[0.06] hover:bg-white/10 text-white text-xs rounded-[6px] px-4 cursor-pointer"
                         >
                           Add
                         </Button>
